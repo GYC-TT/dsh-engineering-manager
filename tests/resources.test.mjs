@@ -148,3 +148,29 @@ test('quarantine apply verifies hashes, constrains targets, and never overwrites
     await assert.rejects(() => rm.apply(project, { downloadId: 'dl-test', target: 'other.txt', overwrite: true }), /哈希不匹配|大小已变化/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
+
+test('fetch refuses to bypass the need assessment gate before making any network call', async () => {
+  const root = tmp('dsh-em-gate-');
+  try {
+    const project = projectAt(root);
+    const assessments = {
+      'need-negative': { id: 'need-negative', projectId: 'p-test', shouldConnectGithub: false, verdict: 'not_needed', label: '不需要连接 GitHub 下载', nextSteps: ['使用本地资源'] },
+      'need-other-project': { id: 'need-other-project', projectId: 'other-project', shouldConnectGithub: true, verdict: 'github_required', label: '需要' },
+    };
+    let networkCalls = 0;
+    const gh = { async apiJson() { networkCalls++; throw new Error('network must not be reached'); }, async apiBuffer() { networkCalls++; throw new Error('network must not be reached'); } };
+    const registry = {
+      registryDir: root,
+      getNeedAssessment: id => assessments[id] || null,
+      getDownloadRecord: () => null,
+      addDownloadRecord: async record => record,
+    };
+    const rm = new GitHubResourceManager({ registry, gh });
+    const base = { repo: 'octocat/Hello-World', kind: 'raw', path: 'README' };
+    await assert.rejects(() => rm.fetch(project, base), /必须先调用 engineering_resource 的 assess/);
+    await assert.rejects(() => rm.fetch(project, { ...base, assessmentId: 'need-missing' }), /找不到资源评审记录/);
+    await assert.rejects(() => rm.fetch(project, { ...base, assessmentId: 'need-negative' }), /不允许下载/);
+    await assert.rejects(() => rm.fetch(project, { ...base, assessmentId: 'need-other-project' }), /属于另一个工程/);
+    assert.equal(networkCalls, 0, 'no GitHub request may be made when the gate rejects');
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});

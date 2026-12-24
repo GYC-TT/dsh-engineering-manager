@@ -34,6 +34,10 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     const projectsTool = registered.find(t => t.name === 'engineering_projects');
     const gitTool = registered.find(t => t.name === 'engineering_git');
     const resourceTool = registered.find(t => t.name === 'engineering_resource');
+    assert.ok(projectsTool.parameters.properties.action.enum.includes('push_registry'));
+    assert.ok(projectsTool.timeoutMs >= 600000, 'projects tool budget must cover push_registry network timeout + API fallback');
+    assert.match(resourceTool.parameters.properties.assessmentId.description, /fetch 必填/);
+    assert.match(resourceTool.parameters.properties.assessmentId.description, /拒绝/);
     const before = await projectsTool.execute({ action: 'list' }, { agent: null });
     assert.equal(before.ok, true);
     assert.equal(before.total, 0);
