@@ -52,6 +52,7 @@ autoCommitRegistry: true
 protectedProjectIds:
   - dsh-engineering-manager
   - dsh-github-kutong-connector
+  - s-9b7596b7-4bc9-459b-a25e-b4e9816b400b  # @local/dsh-kutong-network-connector 的安装源目录
 maxDownloadBytes: 20971520       # 单个 raw / Release 资产 20 MiB
 maxArchiveBytes: 41943040        # tar.gz 压缩包 40 MiB
 maxExtractedBytes: 104857600     # 解压后总大小 100 MiB

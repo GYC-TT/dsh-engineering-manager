@@ -10,6 +10,7 @@
         protectedProjectIds:
           - dsh-engineering-manager
           - dsh-github-kutong-connector
+          - s-9b7596b7-4bc9-459b-a25e-b4e9816b400b  # @local/dsh-kutong-network-connector 的安装源目录
         maxDownloadBytes: 20971520
         maxArchiveBytes: 41943040
         maxExtractedBytes: 104857600
