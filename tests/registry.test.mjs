@@ -104,11 +104,12 @@ test('new top-level sessions get one independent folder and derived/resumed sess
     assert.equal((await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd })).status, 'skipped');
 
     ({ agent, wd } = fakeAgent('session-in-project', created.path));
-    const linked = await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd });
-    assert.equal(linked.status, 'linked');
-    assert.equal(linked.projectId, created.id);
-    assert.equal(wd.current(), created.path);
-    assert.ok(created.sessionIds.includes('session-in-project'));
+    const separate = await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd });
+    assert.equal(separate.status, 'created');
+    assert.notEqual(separate.projectId, created.id);
+    assert.notEqual(wd.current(), created.path);
+    assert.ok(wd.current().startsWith(path.join(f.ws, 'projects') + path.sep));
+    assert.equal(created.sessionIds.includes('session-in-project'), false);
 
     const outside = path.join(f.root, 'elsewhere');
     fs.mkdirSync(outside);
@@ -121,7 +122,7 @@ test('new top-level sessions get one independent folder and derived/resumed sess
     assert.equal(registry.resolveProjectRef(created.id).title, '重命名后的工程');
     await registry.linkCurrent('sample-app', 'session-new-1');
     assert.equal(registry.resolveProjectRef('sample-app').primarySessionId, 'session-new-1');
-    assert.equal(registry.resolveProjectRef(created.id).primarySessionId, 'session-in-project');
+    assert.equal(registry.resolveProjectRef(created.id).primarySessionId, null);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 

@@ -9,21 +9,24 @@
 
 ## 它解决什么
 
-1. **全量集中 + 一会一目录**：新顶层会话在 DSH 工作区内自动转为独立的 `projects\<工程ID>` 目录；已有工程通过发现/登记进入同一清单。工程文件始终位于 `workspaces` 内，清单放在同级的独立 `engineering-registry` 中。
+1. **全量集中 + 一会一目录**：每个顶层 DSH 会话（含接入前的历史会话）都拥有并只绑定一个独立文件夹，位于其工作区下 `projects\<DSH 内容标题>`；会话工作目录同步指向该文件夹。每个会话的文件与资料都集中在该文件夹内。工程文件始终位于 `workspaces` 内，清单放在同级的独立 `engineering-registry` 中。
 2. **本地 Git 与 GitHub 连接**：可安全初始化仓库、忽略依赖/产物、提交、创建默认私有的 GitHub 仓库并推送。Git 认证只走本机 `gh`（凭据留在系统 keyring），提交前扫描疑似密钥/大文件。
 3. **Git 管理专业评判**：六维 100 分模型判断当前及后续是否值得纳入 Git 管理，并独立给出 GitHub 托管建议、风险、忽略规则和下一步。
 4. **独立可查询的工程登记库**：`registry.json` 是机器可读真源；自动生成的 `PROJECTS.md` 和单文件离线 `index.html` 支持检索、过滤、复制/打开路径、查看评判与下载记录。登记库自身纳入 Git，默认自动提交、不自动推送。
 5. **智能、按需、安全的 GitHub 资源获取**：先评估是否真的需要联网；只有明确需要 GitHub 资源时才下载。只接受 GitHub 仓库白名单格式，按 commit SHA/哈希/size/digest 校验，隔离存放，安全解包，再单步应用到工程；不自动执行或安装。
+6. **GitHub 代码评审**：检查 DSH 自带 Forge 的 GitHub 就绪状态与评审列表；可通过插件把功能分支推送到 GitHub 并创建真实 Pull Request，使 DSH 左侧「代码评审」页能读取、查看和评审。
 
 ## 目录
 
 | 路径（相对本插件工程） | 作用 |
 | --- | --- |
-| `index.js` | Cordis Host 入口：加载配置、注册三个工具、监听 `agent/created` 自动建档 |
+| `index.js` | Cordis Host 入口：加载配置、注册三个工具、监听 `agent/created` 与 `session/title` 自动建档/同步命名 |
 | `lib/registry.js` | 工程发现、自动建档、登记/查询/关联、登记库持久化与自动提交钩子 |
+| `lib/session-manager.js` | 每个会话独享文件夹、DSH 标题到目录名与登记名的映射、历史会话工作目录迁移与标题重命名 |
 | `lib/render.js` | 生成 `PROJECTS.md`、`README.md`、离线搜索看板 `index.html` |
 | `lib/assessment.js` | 工程扫描与 Git/GitHub 评判评分模型 |
 | `lib/git.js` | `git` 封装、`.gitignore`、疑似密钥与超大文件扫描、init/commit/push |
+| `lib/github-api.js` | `github.com` 不可达时的 GitHub API 安全传输回退（线性提交、非强制更新、新分支创建） |
 | `lib/resources.js` | GitHub 需求判断、`gh api` 下载、哈希/大小/digest 校验、安全 tar.gz 解包、隔离区应用 |
 | `lib/gh.js` | 对已登录 `gh` 的最小封装，不读取/保存/打印 token |
 | `lib/tools.js` | 三个模型工具的名称、参数 schema、动作分发 |
@@ -68,6 +71,8 @@ maxArchiveFiles: 2000
 | `link_current` | 将当前会话（包括历史会话）关联到指定工程 |
 | `sync` | 重新发现工作区与工程、刷新 Git 快照、重生成 Markdown/HTML |
 | `push_registry` | 把登记库自身的未同步提交推送到其 GitHub origin（先普通 `git push`，失败则 GitHub API 安全回退；不修改清单、不产生新提交） |
+| `sessions` | 列出每个顶层会话的 DSH 标题、原始/有效工作目录、独立的项目文件夹，以及文件夹名是否已与标题同步 |
+| `reconcile_sessions` | 确保每个会话都有独立文件夹并按 DSH 内容标题命名：创建缺失目录、重命名目录、更新会话有效工作目录、迁移历史共享文件（一次性迁移可用 `assignments`/`pathOverrides`） |
 
 常用参数：`project`（ID/标题/路径/会话 ID，省略时取当前会话关联工程）、`path`、`title`、`kind`、`description`、`tags`、`query`、`limit`、`offset`。
 
@@ -81,6 +86,10 @@ maxArchiveFiles: 2000
 | `commit` | 先安全检查再 `git add -A` + commit；不安全时**不会暂存**任何文件 |
 | `github_publish` | 需要调用方显式传 `confirm=true`；用 `gh repo create --source ...` 创建仓库并推送；默认 `private`，`public` 需同时显式传 `confirmPublic=true` 和 `visibility="public"`。这些是工具调用参数保护，不是独立用户确认弹窗，对外公开仍需负责人按团队流程授权。 |
 | `push` | 对已有 `origin` 先执行普通 `git push -u origin HEAD`；若 `github.com:443` 不可达而 `gh` API 可用，自动回退 GitHub Git Data API 传输；绝不 force push/覆盖分叉历史 |
+| `review_status` | 读取 DSH Forge 的 GitHub 提供商、`readiness`（ready/unauthenticated/tool-missing/unavailable）与当前 GitHub 代码评审列表；不修改 PR |
+| `open_pull_request` | 把当前干净的功能分支（不能是 base 分支）推送到 GitHub 并创建真实 Pull Request；需要 `title`，可选 `body`、`base`、`draft`。之后 DSH 左侧「代码评审」可读取该 GitHub PR |
+
+GitHub 代码评审接入说明：DSH 自带的 `dsh-experimental-forge-bundle` 已启用，GitHub provider 默认服务 `github.com`。`review_status` 实测 `readiness.state = "ready"`，viewer 为当前 `gh` 登录账号；之前评审列表为空是因为仓库中没有 open PR（没有连接到 PR）。用 `open_pull_request` 创建真实 PR 后，`review_status` 的 `authored` 列表与 DSH「代码评审」页就能显示 GitHub 变更评审。
 
 #### 评判模型（0–100）
 
@@ -122,11 +131,18 @@ maxArchiveFiles: 2000
 ## 自动建档行为
 
 - 监听 `agent/created`，仅在 `source === 'startup'`、非 fork/subagent/side、非 seeded、没有 `parentSession/origin` 时尝试。
-- 原工作目录命中已登记工程→关联会话到该工程，不新建目录。
-- 原目录位于 `workspaces` 内→在 `<原目录>\projects\<ID>` 建独立目录；若原目录本身像已有工程目录（含 package.json/.git 等），则直接采纳该目录为工程而不另建。
-- 原目录在 `workspaces` 外→集中到 `workspaces\_inbox\<ID>`。
-- 新目录包含 `.dsh-project.json`、`README.md`、`.gitignore`，插件成员保存到登记库后再切换 Host 工作目录；失败则清理新建目录并记录日志，不阻断会话创建。
-- DSH 侧栏归属由会话 header 的原始 cwd 决定，因此会话自动建档后仍显示在原来的 `DSH-*` 工作区组下。恢复/继续历史会话不会再次建档。
+- **每个新的顶层会话始终新建自己的文件夹**，不复用父工程或已有会话目录：位于 `workspaces` 内的原工作区→在所属工作区的 `projects\<占位名>` 目录；原目录在 `workspaces` 外→集中到 `workspaces\_inbox\<占位名>`。未命名占位为 `未命名会话-<会话短ID>`，不等同于内容标题。
+- 新目录包含 `.dsh-project.json`、`README.md`、`.gitignore`，登记记录保存到登记库后再切换 Host 工作目录；失败则清理新建目录并记录日志，不阻断会话创建。
+- **内容命名**：DSH 内置标题服务根据会话内容生成 `session/title` 后，插件监听 `session/event`；当前会话在标题产生并结束/空闲后，把占位文件夹重命名为 `safeFolderName(DSH 标题)`，同步登记标题/路径与 `.dsh-project.json`，并更新该会话有效工作目录。不自行发明内容标题，始终以 DSH UI 会话标题为真源。
+- DSH 侧栏归属由会话 header 的原始 cwd 决定，因此会话移动有效工作目录后仍显示在原来的 `DSH-*` 工作区组下。恢复/继续历史会话不会再次建档；已覆盖的会话再次校准是幂等的。
+- **历史会话迁移**：`reconcile_sessions` 为所有顶层会话建立一一对应的 `projects\<标题>` 目录并用 Host `workingDirectory.set`（或对未加载会话追加 `workspace-root/change`）更新有效工作目录。旧共享工作区里的文件需在迁移时归属到对应会话；本部署已完成迁移，结果见登记库。
+- 暂无任何人类内容的空白会话没有内容可命名，DSH 界面也不显示它们；插件以 `未命名会话 · <短ID>` 作为稳定占位，首次产生标题后会自动更新为内容标题。
+
+## GitHub 代码评审接入
+
+- DSH 的「代码评审」页及 Forge 服务已启用；`engineering_git { "action": "review_status" }` 会返回 provider 列表、`readiness`、以及 `review-requested` / `authored` / `involved` 的 open PR 列表或错误。若 `readiness.state` 不是 `ready`，按其 `signIn.command` / `message` 修复 `gh` 后再试。
+- 要产生可评审的 GitHub 变更：在功能分支上完成 `commit`（工作区必须干净），然后调用 `engineering_git { "action": "open_pull_request", "title": "...", "body": "...", "base": "main" }`。该动作先经 `push`（含 API 回退和新分支创建）推送分支，再通过 `gh api` 创建真实 PR；若同名 head 已有 open PR则返回已有 PR。
+- PR 创建后，DSH 左侧「代码评审」页面按 GitHub 账号展示。插件后续仍可用 `review_status` 核对列表、head SHA 与 readiness。评审意见的提交/合并由 DSH 代码评审界面或 GitHub 完成。
 
 ## 安全与隐私
 

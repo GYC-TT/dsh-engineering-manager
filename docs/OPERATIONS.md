@@ -6,6 +6,22 @@
 2. 不确定工程 ID 时搜索：`engineering_projects { "action": "search", "query": "关键词" }`。
 3. 打开离线登记看板：`G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry\index.html`。
 
+## 会话独立文件夹与内容命名
+
+- 每个顶层会话只对应一个文件夹：`workspaces\<原DSH工作区>\projects\<DSH 会话标题>`。当前会话有效工作目录就是它；会话的文件/资料/输出都必须在该目录中，不放到工作区根。
+- 查看：`engineering_projects { "action": "sessions" }`。它返回每个会话的 DSH 标题、原始工作区、有效工作目录与项目文件夹，以及 `folderMatchesTitle`。
+- 手动校准（通常不需要，启动和标题事件会自动校准）：`engineering_projects { "action": "reconcile_sessions" }`。它幂等地创建缺失目录、按 DSH 当前标题重命名、更新登记记录并切换有效工作目录；不会发明标题。
+- 新建会话初始是 `未命名会话-<短ID>`。DSH 根据首轮内容生成会话标题后，标题事件触发；本轮结束/空闲时文件夹和登记名称自动改成内容标题，同时更新工作目录。空白会话没有任何内容，DSH 不显示它们，因此保留稳定占位名。
+- 文件名只做 Windows 安全清洗（非法字符、尾随点/空格、保留名、80 字符上限）；标题重复时追加会话短 ID。标题是唯一命名依据，不手工设定前缀/序号。
+- 历史共享目录迁移是一次性的：本部署用 `reconcile_sessions` 的 `assignments`/`pathOverrides` 映射已有工程，并已把各会话实际资料移入对应会话文件夹。常规使用不要自行传入这些迁移参数。
+
+## GitHub 代码评审
+
+- 检查 DSH「代码评审」所依赖的 Forge/GitHub 是否连通：`engineering_git { "action": "review_status" }`。重点看 `readiness.state` 是否为 `ready`、viewer 是否为当前 gh 账号、三个列表是否返回 `items`/错误。
+- 要产生可评审的 GitHub 变更：先创建并切到功能分支，提交改动（工作区必须干净），再 `engineering_git { "action": "open_pull_request", "title": "标题", "body": "说明", "base": "main" }`。它会推送当前分支（含新建远程分支的 GitHub API 回退）并创建真实 GitHub PR。
+- 成功后 DSH 左侧「代码评审」会读取该 GitHub PR；之后可在 DSH 页内或 GitHub 上查看/评论/评审。
+- 如果 `readiness.state` 为 `unauthenticated`，按返回的 `signIn.command` 在本机 `gh auth login --hostname github.com`；如果为 `tool-missing`，检查 `gh` 是否在 PATH 或插件配置；若 `ready` 但三列表为空，不是认证断开，而是没有符合条件的 open PR。
+
 ## Git 管理
 
 ```json
@@ -73,7 +89,7 @@
 
 - 现有工程目录（必须在 `workspaces` 根下）：`engineering_projects { "action": "register", "path": "G:\\...\\workspaces\\...", "title": "...", "kind": "software" }`。
 - 当前（历史）会话关联：`engineering_projects { "action": "link_current", "project": "工程ID" }`。
-- 修改显示信息：`engineering_projects { "action": "update", "project": "工程ID", "title": "新标题", "tags": ["..."] }`。不会重命名磁盘目录，不破坏会话路径。
+- 修改显示信息：`engineering_projects { "action": "update", "project": "工程ID", "description": "...", "tags": ["..."] }`。它不会重命名磁盘目录；会话目录名由 DSH 标题与 `reconcile_sessions` 管理，`update` 设置的 title 会在下一次标题同步时被 DSH 标题覆盖。
 - 全量刷新/发现：`engineering_projects { "action": "sync" }`。
 - 把登记库自身的新增自动提交同步到 GitHub：`engineering_projects { "action": "push_registry" }`。登记库不会在每次写入后自动推送；本地改动累积后调用本动作即可。它先尝试普通 `git push`，失败时自动走同一 GitHub API 传输回退（可推送多个未推送提交且保持 SHA 一致）。
 
