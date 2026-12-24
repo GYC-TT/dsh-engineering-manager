@@ -128,7 +128,7 @@ maxArchiveFiles: 2000
 ## 安全与隐私
 
 - **凭据**：`gh` 已登录且 `git` 配置了 gh credential helper；插件不读取 `.credentials.yaml`、环境密钥、gh token 或系统 keyring，仅通过 argv 调用 `gh`/`git`。
-- **GitHub 推送传输回退**：`push`/`github_publish` 先尝试普通 Git HTTPS；当 `github.com:443` 不可达而 `gh` API 可用时，插件通过 `gh api` 的 Git Data API 创建 blob/tree/commit，并仅在返回的 commit SHA 与本地 HEAD 完全一致时更新远程引用（`force:false` 语义，不覆盖分叉）。全新空仓库由 Contents API 写入一个根目录引导文件作为根提交，然后无损重写**仅有的单个未推送本地根提交**使其以引导提交为父提交；返回 `bootstrap` 说明。该回退只支持线性历史、文件数不超过 5000，合并提交/多提交上传到空仓库/远程分叉会被拒绝。提交说明按 verbatim 保存且不带尾随换行，以保证本地与 API 生成的提交 SHA 一致。
+- **GitHub 推送传输回退**：`push`/`github_publish` 先尝试普通 Git HTTPS；当 `github.com:443` 不可达而 `gh` API 可用时，插件通过 `gh api` 的 Git Data API 批量创建 blob/tree/commit，并仅在返回的 commit SHA 与本地一致时更新远程引用（`force:false` 语义，不覆盖分叉）。插件自己的 `commit` 与登记库自动提交使用 `git commit --cleanup=verbatim -F` 保存不带尾随换行的提交说明；对于普通 `git commit` 产生、尚未推送的线性提交，回退前会规范尾随换行与父提交引用（文件树/作者/时间/正文不变，但会重写未推送提交 SHA，结果返回 `rewrittenLocalCommits`）。含签名/额外提交头的未推送提交、合并提交、超过 500 个未推送提交或超过 5000 个文件会被拒绝；远程分叉绝不覆盖。全新空仓库由 Contents API 写入一个根目录引导文件作为根提交，然后无损重写**仅有的单个未推送本地根提交**使其以引导提交为父提交；返回 `bootstrap` 说明。
 - **任意命令**：所有外部命令均用 `spawn(file, argv, {shell:false})`，用户输入不进入 shell；仓库 owner/name、ref、路径、asset 有严格字符与边界校验。
 - **离线**：除 `engineering_resource fetch`、GitHub 仓库创建/推送和 `gh` 认证查询外，不发起网络请求；离线约束下 `assess` 会给出 blocked 且不下载。
 - **数据最小化**：登记库保存路径、清单、评分、资源来源/哈希/隔离区位置；不保存 token、不保存下载文件正文。
