@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Engineering manager",
+    "description": "Adds engineering governance to DSH. Each new top-level session gets its own project folder under the configured workspaces root and is added to a separate registry; existing folders and legacy sessions can be linked manually. Agents get engineering_projects for search, location and registration; engineering_git for an explainable Git/GitHub recommendation based on code size, dependencies, tests, expected lifetime and governance needs, plus guarded Git operations that block likely secrets and oversized files before commit; and engineering_resource for deciding whether GitHub is actually needed, safely downloading approved GitHub repositories or files into quarantine, verifying them, and applying a file to the project. GitHub authentication reuses the signed-in gh CLI without reading its token. The plugin never initializes Git automatically, pushes automatically, makes a repository public by default, or executes downloaded content. Data lives in registryDir as registry.json, PROJECTS.md and an offline searchable index.html. Disabling the bundle stops automatic provisioning and tools without deleting registries, repositories or files."
+  }
+}

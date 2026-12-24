@@ -1,0 +1,152 @@
+# DSH 工程管理器
+
+`@local/dsh-engineering-manager` 是 DeepSeek Harness 的 Host 插件。它把“工程目录、登记清单、本地 Git、GitHub 托管、外部资源获取”收拢成一套可查询、可评判、可审计的本地治理流程。
+
+- 运行版本：DSH `0.3.0-rc.5`（`engines.dsh: ^0.3.0-rc.5`）
+- 插件类型：Host-only bundle（无 Client 插槽、无页面脚本、无 npm 运行依赖）
+- 登记库（默认）：`G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry`
+- 工程存储根（默认）：`G:\Agent Workspace-G-2026\Deepseek Harness\workspaces`
+
+## 它解决什么
+
+1. **全量集中 + 一会一目录**：新顶层会话在 DSH 工作区内自动转为独立的 `projects\<工程ID>` 目录；已有工程通过发现/登记进入同一清单。工程文件始终位于 `workspaces` 内，清单放在同级的独立 `engineering-registry` 中。
+2. **本地 Git 与 GitHub 连接**：可安全初始化仓库、忽略依赖/产物、提交、创建默认私有的 GitHub 仓库并推送。Git 认证只走本机 `gh`（凭据留在系统 keyring），提交前扫描疑似密钥/大文件。
+3. **Git 管理专业评判**：六维 100 分模型判断当前及后续是否值得纳入 Git 管理，并独立给出 GitHub 托管建议、风险、忽略规则和下一步。
+4. **独立可查询的工程登记库**：`registry.json` 是机器可读真源；自动生成的 `PROJECTS.md` 和单文件离线 `index.html` 支持检索、过滤、复制/打开路径、查看评判与下载记录。登记库自身纳入 Git，默认自动提交、不自动推送。
+5. **智能、按需、安全的 GitHub 资源获取**：先评估是否真的需要联网；只有明确需要 GitHub 资源时才下载。只接受 GitHub 仓库白名单格式，按 commit SHA/哈希/size/digest 校验，隔离存放，安全解包，再单步应用到工程；不自动执行或安装。
+
+## 目录
+
+| 路径（相对本插件工程） | 作用 |
+| --- | --- |
+| `index.js` | Cordis Host 入口：加载配置、注册三个工具、监听 `agent/created` 自动建档 |
+| `lib/registry.js` | 工程发现、自动建档、登记/查询/关联、登记库持久化与自动提交钩子 |
+| `lib/render.js` | 生成 `PROJECTS.md`、`README.md`、离线搜索看板 `index.html` |
+| `lib/assessment.js` | 工程扫描与 Git/GitHub 评判评分模型 |
+| `lib/git.js` | `git` 封装、`.gitignore`、疑似密钥与超大文件扫描、init/commit/push |
+| `lib/resources.js` | GitHub 需求判断、`gh api` 下载、哈希/大小/digest 校验、安全 tar.gz 解包、隔离区应用 |
+| `lib/gh.js` | 对已登录 `gh` 的最小封装，不读取/保存/打印 token |
+| `lib/tools.js` | 三个模型工具的名称、参数 schema、动作分发 |
+| `lib/util.js` | 路径边界、子进程、原子写、辅助函数 |
+| `locale/zh.json`、`locale/en.json`、`icon.svg` | 插件管理器显示元数据与原创图标 |
+| `tests/` | 使用 Node 内置 test runner 的隔离测试（不访问真实网络/真实登记库） |
+| `docs/OPERATIONS.md` | 日常操作与边界说明 |
+
+## 安装与配置
+
+插件已通过 DSH `plugin_manager.install_bundle` 安装到当前 `desktop` profile。重装时对 bundle 目录执行同一操作，或让用户到 **Plugins / 插件 → Add plugin** 选择本插件目录。
+
+`cordis.patch.yml` 的默认配置：
+
+```yaml
+root: 'G:\Agent Workspace-G-2026\Deepseek Harness'
+workspacesDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\workspaces'
+registryDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry'
+autoProvision: true
+autoCommitRegistry: true
+maxDownloadBytes: 20971520       # 单个 raw / Release 资产 20 MiB
+maxArchiveBytes: 41943040        # tar.gz 压缩包 40 MiB
+maxExtractedBytes: 104857600     # 解压后总大小 100 MiB
+maxArchiveFiles: 2000
+```
+
+可选：`ghPath`、`gitPath`、`maxCommitFileBytes`（默认 10 MiB）、`maxCommitTotalBytes`（默认 50 MiB）、`maxArchiveFiles`。
+
+## 三个模型工具
+
+### 1. `engineering_projects`
+
+| action | 作用 |
+| --- | --- |
+| `list` | 分页浏览已登记工程；可按 `workspace`、`git`（initialized/none/remote）筛选 |
+| `search` | 按 title、ID、路径、说明、标签、会话 ID、远程地址搜索 |
+| `get` | 查看工程详情、最近 Git 评判、下载记录及管理文件位置 |
+| `current` | 查询当前会话关联的工程 |
+| `register` | 登记一个已存在且位于 `workspaces` 内的工程目录（不移动、不改写工程文件） |
+| `update` | 修改登记名称、说明、kind 或 tags（不改目录名，避免破坏会话路径） |
+| `link_current` | 将当前会话（包括历史会话）关联到指定工程 |
+| `sync` | 重新发现工作区与工程、刷新 Git 快照、重生成 Markdown/HTML |
+
+常用参数：`project`（ID/标题/路径/会话 ID，省略时取当前会话关联工程）、`path`、`title`、`kind`、`description`、`tags`、`query`、`limit`、`offset`。
+
+### 2. `engineering_git`
+
+| action | 作用 |
+| --- | --- |
+| `assess` | 对工程做 Git/GitHub 专业评判并写入登记库；不修改工程文件 |
+| `status` | 查看分支、提交、远程、领先/落后、staged/unstaged/untracked 状态 |
+| `init` | 默认只在不存在 `.git` 时初始化；写安全 `.gitignore`（若不存在）；默认拒绝嵌套仓库 |
+| `commit` | 先安全检查再 `git add -A` + commit；不安全时**不会暂存**任何文件 |
+| `github_publish` | 需要 `confirm=true`；用 `gh repo create --source ...` 创建仓库后普通推送；默认 `private`，`public` 需再设 `confirmPublic=true` |
+| `push` | 对已有 `origin` 执行普通 `git push -u origin HEAD`；没有强制推送 |
+
+#### 评判模型（0–100）
+
+| 维度 | 上限 | 观察 |
+| --- | --- | --- |
+| 工程实质 | 25 | 源码文件数/约略行数；文档类改看文档数量与数据/素材规模 |
+| 依赖清单与工程化配置 | 20 | package.json/pyproject.toml 等清单、测试/构建脚本 |
+| 测试、检查与持续集成 | 10 | tests/spec/qa 文件、test/check/build 脚本、CI 工作流 |
+| 结构与变更复杂度 | 15 | 源码规模、目录数与文件规模 |
+| 预计迭代周期 | 15 | 长期/短期/一次性，可结合 `plan` 推断 |
+| 协作、回滚与交付治理 | 15 | `collaboration`、`versionHistory`、`externalDelivery` |
+
+- **≥60 强烈建议**；**≥35 建议**；**≥18 可选**；**<18 暂不需要**。
+- 明确的一次性临时工作会被封顶为低优先级；未给上下文时按当前文件规模保守估计。
+- 另输出：GitHub 托管建议（connected / recommended / optional / not_needed / hold）、候选可见性（默认 private）、原因、风险、建议忽略规则、下一步。
+- 评判是规则化的专业初评，不替代项目负责人对隐私、合规、许可证与知识产权的最终判断。
+
+### 3. `engineering_resource`
+
+| action | 作用 |
+| --- | --- |
+| `assess` | 读取工程清单/文档中 GitHub 引用与缺失普通依赖，结合 `need` 给出结论；不联网下载 |
+| `fetch` | 仅下载到 `registryDir\downloads\<projectId>\<downloadId>\` 隔离区，不写入工程、不执行 |
+| `apply` | 从隔离区复制一个已在清单中且哈希复核通过的文件到工程内相对路径 `target`；默认不覆盖 |
+| `records` | 返回当前/指定工程的下载记录、隔离区路径、已应用文件 |
+
+结论：`not_needed`、`package_registry_preferred`、`uncertain`、`github_required`、`github_recommended`、`blocked`。只有 `github_required` / `github_recommended` 的 `shouldConnectGithub` 为 true。
+
+`fetch` 三种方式：
+
+- `kind=raw` + `path`：`gh api .../contents/...` 取原始字节，校验 size、Git blob SHA-1、SHA-256。
+- `kind=archive`：下载固定 commit 的 GitHub tar.gz，限制压缩包、解压总量和文件数；只接受普通文件与目录，拒绝 `..`、绝对路径、反斜杠、符号链接/硬链接、Windows 保留名/非法名、损坏 tar。
+- `kind=release` + `asset`（可选 `tag`）：按精确资产名取 GitHub Release，校验长度与 SHA-256；GitHub 若提供 `digest: sha256:...` 还会核对 digest。
+
+`fetch` 返回 `download.id`、`filesPreview`、`manifestFile`；`apply` 的 `source` 用清单里的 `files[].path`（raw 一般为 `files/<path>`，archive 为 `repo/<path>`，release 为资产文件名），`target` 为工程内相对路径。单个文件的 raw/release 可省略 `source`。任何下载均不会被自动运行、安装或设为可执行依赖。
+
+## 自动建档行为
+
+- 监听 `agent/created`，仅在 `source === 'startup'`、非 fork/subagent/side、非 seeded、没有 `parentSession/origin` 时尝试。
+- 原工作目录命中已登记工程→关联会话到该工程，不新建目录。
+- 原目录位于 `workspaces` 内→在 `<原目录>\projects\<ID>` 建独立目录；若原目录本身像已有工程目录（含 package.json/.git 等），则直接采纳该目录为工程而不另建。
+- 原目录在 `workspaces` 外→集中到 `workspaces\_inbox\<ID>`。
+- 新目录包含 `.dsh-project.json`、`README.md`、`.gitignore`，插件成员保存到登记库后再切换 Host 工作目录；失败则清理新建目录并记录日志，不阻断会话创建。
+- DSH 侧栏归属由会话 header 的原始 cwd 决定，因此会话自动建档后仍显示在原来的 `DSH-*` 工作区组下。恢复/继续历史会话不会再次建档。
+
+## 安全与隐私
+
+- **凭据**：`gh` 已登录且 `git` 配置了 gh credential helper；插件不读取 `.credentials.yaml`、环境密钥、gh token 或系统 keyring，仅通过 argv 调用 `gh`/`git`。
+- **任意命令**：所有外部命令均用 `spawn(file, argv, {shell:false})`，用户输入不进入 shell；仓库 owner/name、ref、路径、asset 有严格字符与边界校验。
+- **离线**：除 `engineering_resource fetch`、GitHub 仓库创建/推送和 `gh` 认证查询外，不发起网络请求；离线约束下 `assess` 会给出 blocked 且不下载。
+- **数据最小化**：登记库保存路径、清单、评分、资源来源/哈希/隔离区位置；不保存 token、不保存下载文件正文。
+- **不自动**：不自动初始化 Git、不自动推送、不自动公开、不自动执行或安装下载内容、不删除工程/远程/下载记录。
+
+## 开发与测试
+
+```powershell
+# 使用 DSH 随附 Node（示例）
+$node = 'C:\Users\Gao Yanchang\AppData\Local\Programs\DeepSeek Harness\resources\runtime\primary-runtime\dependencies\node\bin\node.exe'
+& $node --test tests/*.test.mjs
+```
+
+测试使用 `fs.mkdtemp` 隔离临时目录，不访问真实登记库与 GitHub。真实 GitHub 下载/推送只用合成的小型公开样例或本插件/登记库本身做联调。
+
+## 已知限制
+
+- 文件统计基于有界扫描；默认跳过 `node_modules`、构建产物、截图等目录，超大工程会标记 `truncated`。
+- `extractTarGz` 只支持 GitHub 常见 ustar/PAX/GNU 长文件名 tar.gz 普通文件与目录，不支持 zip、7z、rar、npm/安装脚本执行。
+- 嵌套工程默认拒绝 `git init`；已有父仓库覆盖时，Git 快照与状态以当前目录自身是否含 `.git` 为准。
+- 默认不在登记库写入时自动推送；同步 GitHub 需通过 `engineering_git github_publish` 或 `push`（或手动 `git push`）。
+- DSH 的插件页面只显示本包元数据与图标；本项目为 Host-only，不提供自身 Client 面板，管理看板是 `registryDir\index.html` 单文件离线页面。
+- 本地语义判断是可解释的规则启发式，不调用额外 LLM；调用工具的大模型可结合 `need`、`plan`、`deliverable`、`horizon` 等上下文提高判断质量。

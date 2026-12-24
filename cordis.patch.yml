@@ -1,0 +1,13 @@
+- insert:
+    - id: engineering-manager
+      name: '@local/dsh-engineering-manager'
+      config:
+        root: 'G:\Agent Workspace-G-2026\Deepseek Harness'
+        workspacesDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\workspaces'
+        registryDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry'
+        autoProvision: true
+        autoCommitRegistry: true
+        maxDownloadBytes: 20971520
+        maxArchiveBytes: 41943040
+        maxExtractedBytes: 104857600
+        maxArchiveFiles: 2000
