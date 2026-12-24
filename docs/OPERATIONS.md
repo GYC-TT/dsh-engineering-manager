@@ -74,6 +74,7 @@
 - 当前（历史）会话关联：`engineering_projects { "action": "link_current", "project": "工程ID" }`。
 - 修改显示信息：`engineering_projects { "action": "update", "project": "工程ID", "title": "新标题", "tags": ["..."] }`。不会重命名磁盘目录，不破坏会话路径。
 - 全量刷新/发现：`engineering_projects { "action": "sync" }`。
+- 把登记库自身的新增自动提交同步到 GitHub：`engineering_projects { "action": "push_registry" }`。登记库不会在每次写入后自动推送；本地改动累积后调用本动作即可。它先尝试普通 `git push`，失败时自动走同一 GitHub API 传输回退（可推送多个未推送提交且保持 SHA 一致）。
 
 ## 安全边界提醒
 

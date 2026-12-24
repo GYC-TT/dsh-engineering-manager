@@ -67,6 +67,7 @@ maxArchiveFiles: 2000
 | `update` | 修改登记名称、说明、kind 或 tags（不改目录名，避免破坏会话路径） |
 | `link_current` | 将当前会话（包括历史会话）关联到指定工程 |
 | `sync` | 重新发现工作区与工程、刷新 Git 快照、重生成 Markdown/HTML |
+| `push_registry` | 把登记库自身的未同步提交推送到其 GitHub origin（先普通 `git push`，失败则 GitHub API 安全回退；不修改清单、不产生新提交） |
 
 常用参数：`project`（ID/标题/路径/会话 ID，省略时取当前会话关联工程）、`path`、`title`、`kind`、`description`、`tags`、`query`、`limit`、`offset`。
 
