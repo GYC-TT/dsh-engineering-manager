@@ -1,0 +1,18 @@
+# dsh-engineering-manager plugin source — safe ignore rules
+node_modules/
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+*.log
+*.tmp
+*.pem
+*.key
+*.p12
+*.pfx
+.dsh-downloads/
+downloads/
+coverage/
+.DS_Store
+Thumbs.db
