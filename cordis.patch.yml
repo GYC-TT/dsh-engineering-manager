@@ -7,6 +7,9 @@
         registryDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry'
         autoProvision: true
         autoCommitRegistry: true
+        protectedProjectIds:
+          - dsh-engineering-manager
+          - dsh-github-kutong-connector
         maxDownloadBytes: 20971520
         maxArchiveBytes: 41943040
         maxExtractedBytes: 104857600

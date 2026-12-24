@@ -48,13 +48,17 @@ workspacesDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\workspaces'
 registryDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry'
 autoProvision: true
 autoCommitRegistry: true
+# 这些工程的文件夹被当前 profile 的本地插件联接直接引用，标题变化时保持目录不动。
+protectedProjectIds:
+  - dsh-engineering-manager
+  - dsh-github-kutong-connector
 maxDownloadBytes: 20971520       # 单个 raw / Release 资产 20 MiB
 maxArchiveBytes: 41943040        # tar.gz 压缩包 40 MiB
 maxExtractedBytes: 104857600     # 解压后总大小 100 MiB
 maxArchiveFiles: 2000
 ```
 
-可选：`ghPath`、`gitPath`、`maxCommitFileBytes`（默认 10 MiB）、`maxCommitTotalBytes`（默认 50 MiB）、`maxArchiveFiles`。
+可选：`ghPath`、`gitPath`、`maxCommitFileBytes`（默认 10 MiB）、`maxCommitTotalBytes`（默认 50 MiB）、`maxArchiveFiles`、`protectedProjectIds`。`protectedProjectIds` 中列出的本地插件工程在会话标题变化时只更新标题/标记，不重命名已安装目录，避免 profile 的目录联接失效；普通用户工程仍按内容标题自动重命名。
 
 ## 三个模型工具
 

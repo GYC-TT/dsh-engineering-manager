@@ -31,6 +31,7 @@ export function apply(ctx, config = {}) {
     getSessionTitle: () => (typeof ctx.get === 'function' ? ctx.get('sessionTitle') : ctx.sessionTitle),
     sessionPersistence: typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence,
     workspaceRegistry: ctx.workspaceRegistry, logger,
+    protectedProjectIds: config.protectedProjectIds,
   });
 
   const ready = registry.init();

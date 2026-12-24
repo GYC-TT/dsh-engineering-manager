@@ -51,7 +51,7 @@ function makeFixture() {
 
 function makeManager(f) {
   const registry = new EngineeringRegistry({ root: f.root, workspacesDir: f.workspacesDir, registryDir: f.registryDir, workspaceSource: () => [f.workspace], logger: { warn() {}, info() {} } });
-  const manager = new SessionFolderManager({ registry, agents: f.agents, workingDirectory: f.workingDirectory, getSessionTitle: () => f.sessionTitle, sessionPersistence: f.persistence, workspaceRegistry: f.workspaceRegistry, logger: { warn() {} } });
+  const manager = new SessionFolderManager({ registry, agents: f.agents, workingDirectory: f.workingDirectory, getSessionTitle: () => f.sessionTitle, sessionPersistence: f.persistence, workspaceRegistry: f.workspaceRegistry, logger: { warn() {} }, protectedProjectIds: ['pinned-plugin'] });
   return { registry, manager };
 }
 
@@ -126,6 +126,32 @@ test('a later DSH title update renames the folder, marker, registry record and l
     assert.equal(fs.existsSync(path.join(f.ws, 'projects', '未命名会话-cccc3333')), false);
     assert.equal(JSON.parse(fs.readFileSync(path.join(project.path, '.dsh-project.json'), 'utf8')).title, '数据库迁移评审记录');
     assert.equal((await manager.status()).sessions.find(s => s.projectId === project.id).folderMatchesTitle, true);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('a protected local-plugin project keeps its installed folder when the session title changes', async () => {
+  const f = makeFixture();
+  try {
+    const id = 'session-ffff6666-0000-0000-0000-000000000006';
+    f.addSession(id, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    await manager.reconcile({ reason: 'migration' });
+    const project = registry.state.projects.find(p => p.primarySessionId === id);
+    project.id = 'pinned-plugin';
+    const originalPath = project.path;
+    const originalMarker = JSON.parse(fs.readFileSync(path.join(project.path, '.dsh-project.json'), 'utf8'));
+    f.goLive(id);
+    f.titles.set(id, '以后改成的新标题');
+    const result = await manager.reconcile({ only: [id], reason: 'title' });
+    assert.equal(result.results[0].action, 'pinned');
+    assert.equal(project.path, originalPath);
+    assert.equal(fs.existsSync(originalPath), true);
+    const updatedMarker = JSON.parse(fs.readFileSync(path.join(originalPath, '.dsh-project.json'), 'utf8'));
+    assert.equal(updatedMarker.id, originalMarker.id, 'protected path keeps the same project marker');
+    assert.equal(updatedMarker.title, '以后改成的新标题', 'marker title still follows the DSH title');
+    assert.equal(f.activeCwd.get(id), originalPath);
+    assert.equal((await manager.status()).sessions.find(s => s.projectId === 'pinned-plugin').folderMatchesTitle, false);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
