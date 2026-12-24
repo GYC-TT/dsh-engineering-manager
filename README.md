@@ -138,6 +138,13 @@ GitHub 代码评审接入说明：DSH 自带的 `dsh-experimental-forge-bundle` 
 - **历史会话迁移**：`reconcile_sessions` 为所有顶层会话建立一一对应的 `projects\<标题>` 目录并用 Host `workingDirectory.set`（或对未加载会话追加 `workspace-root/change`）更新有效工作目录。旧共享工作区里的文件需在迁移时归属到对应会话；本部署已完成迁移，结果见登记库。
 - 暂无任何人类内容的空白会话没有内容可命名，DSH 界面也不显示它们；插件以 `未命名会话 · <短ID>` 作为稳定占位，首次产生标题后会自动更新为内容标题。
 
+## 自动化边界（现行策略）
+
+- **自动执行**：新顶层会话自动建立独立目录并登记；会话标题产生且会话空闲后同步文件夹/登记名称；登记库文件在本地自动提交。
+- **显式/按里程碑执行**：`engineering_git assess` 评判是否需要 Git；`init`、`commit`、`github_publish`、`push` 和 `open_pull_request` 都由会话在合适阶段显式调用。登记库也不会自动推送到 GitHub，需要时调用 `engineering_projects push_registry`。
+- **原因**：自动推送每个中间状态会把未完成文件、临时测试产物和可能误入的敏感内容带到远端；公开仓库还需要负责人单独授权。当前选择“本地自动留痕，远端按里程碑同步”，而不是“每次改动实时推送”。
+- **建议节奏**：每个阶段先 `assess`/`status`；达到可回滚基线时 `commit`；需要异地备份、协作或评审时 `push` 或 `open_pull_request`。
+
 ## GitHub 代码评审接入
 
 - DSH 的「代码评审」页及 Forge 服务已启用；`engineering_git { "action": "review_status" }` 会返回 provider 列表、`readiness`、以及 `review-requested` / `authored` / `involved` 的 open PR 列表或错误。若 `readiness.state` 不是 `ready`，按其 `signIn.command` / `message` 修复 `gh` 后再试。
