@@ -64,6 +64,11 @@ test('registry discovers projects once, excludes embedded package shells, and re
     const html = fs.readFileSync(path.join(f.registryDir, 'index.html'), 'utf8');
     assert.match(html, /DSH 工程管理台/);
     assert.ok(html.includes('历史游戏'));
+    assert.match(html, /id="last-updated"/, 'dashboard must state the last update time at the top');
+    assert.match(html, /id="auto-refresh"/, 'dashboard must expose an auto-refresh frequency control');
+    assert.match(html, /每 1 分钟/, 'dashboard must offer a one-minute refresh interval');
+    assert.match(html, /id="refresh-now"/, 'dashboard must allow refreshing immediately');
+    assert.match(html, /setInterval\(function \(\) \{ checkForFreshData\(false\); \}/, 'dashboard must schedule automatic refresh checks');
     for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
       assert.doesNotThrow(() => new Function(match[1]), 'embedded dashboard JavaScript must parse');
     }
