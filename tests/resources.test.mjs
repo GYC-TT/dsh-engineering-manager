@@ -41,6 +41,9 @@ test('need assessment distinguishes no need, package manager, explicit GitHub ne
     assert.equal(a.shouldConnectGithub, false);
     a = assessNeed(project, { need: '需要下载某 GitHub 资源，但本地已有副本', localAlternative: true });
     assert.equal(a.verdict, 'not_needed');
+    a = assessNeed(project, { need: '先看看这个仓库是否可用于工程', repo: 'octocat/Hello-World' });
+    assert.equal(a.verdict, 'uncertain');
+    assert.equal(a.shouldConnectGithub, false);
     a = assessNeed(project, { need: '明确需要获取 octocat/Hello-World 的 README', repo: 'octocat/Hello-World', explicitResource: true });
     assert.equal(a.verdict, 'github_required');
     assert.equal(a.shouldConnectGithub, true);

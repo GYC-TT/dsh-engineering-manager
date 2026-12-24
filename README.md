@@ -31,6 +31,7 @@
 | `locale/zh.json`、`locale/en.json`、`icon.svg` | 插件管理器显示元数据与原创图标 |
 | `tests/` | 使用 Node 内置 test runner 的隔离测试（不访问真实网络/真实登记库） |
 | `docs/OPERATIONS.md` | 日常操作与边界说明 |
+| `docs/reference-Node.gitignore.txt` | 通过本插件真实 `raw` 下载流程校验并应用后的参考样例：`github/gitignore@2dd7806f98e9d52e8568c52afe126c0721f38dcf` 的 `Node.gitignore`（CC0-1.0）；仅作文档参考，不参与执行。 |
 
 ## 安装与配置
 
@@ -78,7 +79,7 @@ maxArchiveFiles: 2000
 | `init` | 默认只在不存在 `.git` 时初始化；写安全 `.gitignore`（若不存在）；默认拒绝嵌套仓库 |
 | `commit` | 先安全检查再 `git add -A` + commit；不安全时**不会暂存**任何文件 |
 | `github_publish` | 需要 `confirm=true`；用 `gh repo create --source ...` 创建仓库后普通推送；默认 `private`，`public` 需再设 `confirmPublic=true` |
-| `push` | 对已有 `origin` 执行普通 `git push -u origin HEAD`；没有强制推送 |
+| `push` | 对已有 `origin` 先执行普通 `git push -u origin HEAD`；若 `github.com:443` 不可达而 `gh` API 可用，自动回退 GitHub Git Data API 传输；绝不 force push/覆盖分叉历史 |
 
 #### 评判模型（0–100）
 
@@ -127,6 +128,7 @@ maxArchiveFiles: 2000
 ## 安全与隐私
 
 - **凭据**：`gh` 已登录且 `git` 配置了 gh credential helper；插件不读取 `.credentials.yaml`、环境密钥、gh token 或系统 keyring，仅通过 argv 调用 `gh`/`git`。
+- **GitHub 推送传输回退**：`push`/`github_publish` 先尝试普通 Git HTTPS；当 `github.com:443` 不可达而 `gh` API 可用时，插件通过 `gh api` 的 Git Data API 创建 blob/tree/commit，并仅在返回的 commit SHA 与本地 HEAD 完全一致时更新远程引用（`force:false` 语义，不覆盖分叉）。全新空仓库由 Contents API 写入一个根目录引导文件作为根提交，然后无损重写**仅有的单个未推送本地根提交**使其以引导提交为父提交；返回 `bootstrap` 说明。该回退只支持线性历史、文件数不超过 5000，合并提交/多提交上传到空仓库/远程分叉会被拒绝。提交说明按 verbatim 保存且不带尾随换行，以保证本地与 API 生成的提交 SHA 一致。
 - **任意命令**：所有外部命令均用 `spawn(file, argv, {shell:false})`，用户输入不进入 shell；仓库 owner/name、ref、路径、asset 有严格字符与边界校验。
 - **离线**：除 `engineering_resource fetch`、GitHub 仓库创建/推送和 `gh` 认证查询外，不发起网络请求；离线约束下 `assess` 会给出 blocked 且不下载。
 - **数据最小化**：登记库保存路径、清单、评分、资源来源/哈希/隔离区位置；不保存 token、不保存下载文件正文。
@@ -147,6 +149,6 @@ $node = 'C:\Users\Gao Yanchang\AppData\Local\Programs\DeepSeek Harness\resources
 - 文件统计基于有界扫描；默认跳过 `node_modules`、构建产物、截图等目录，超大工程会标记 `truncated`。
 - `extractTarGz` 只支持 GitHub 常见 ustar/PAX/GNU 长文件名 tar.gz 普通文件与目录，不支持 zip、7z、rar、npm/安装脚本执行。
 - 嵌套工程默认拒绝 `git init`；已有父仓库覆盖时，Git 快照与状态以当前目录自身是否含 `.git` 为准。
-- 默认不在登记库写入时自动推送；同步 GitHub 需通过 `engineering_git github_publish` 或 `push`（或手动 `git push`）。
+- 默认不在登记库写入时自动推送；同步 GitHub 需通过 `engineering_git github_publish` 或 `push`（或手动 `git push`）。GitHub API 回退仅覆盖线性历史；在本次部署环境里 `github.com` 被 DNS 解析到回环地址，因此实际验证走的是 `gh api` 传输回退，本地/远程 commit SHA 一致。
 - DSH 的插件页面只显示本包元数据与图标；本项目为 Host-only，不提供自身 Client 面板，管理看板是 `registryDir\index.html` 单文件离线页面。
 - 本地语义判断是可解释的规则启发式，不调用额外 LLM；调用工具的大模型可结合 `need`、`plan`、`deliverable`、`horizon` 等上下文提高判断质量。
