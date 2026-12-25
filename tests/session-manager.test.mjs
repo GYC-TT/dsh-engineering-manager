@@ -123,9 +123,81 @@ test('a later DSH title update renames the folder, marker, registry record and l
     assert.equal(project.title, '数据库迁移评审记录');
     assert.equal(path.basename(project.path), '数据库迁移评审记录');
     assert.equal(f.activeCwd.get(id), project.path);
-    assert.equal(fs.existsSync(path.join(f.ws, 'projects', '未命名会话-cccc3333')), false);
+    const oldPlaceholder = path.join(f.ws, 'projects', '未命名会话-cccc3333');
+    assert.equal(fs.lstatSync(oldPlaceholder).isSymbolicLink(), true, 'former path becomes a compatibility junction');
+    assert.equal(fs.realpathSync.native(oldPlaceholder), fs.realpathSync.native(project.path));
+    assert.equal(fs.readFileSync(path.join(oldPlaceholder, '.dsh-project.json'), 'utf8').includes('数据库迁移评审记录'), true);
+    assert.equal(project.pathAliases.some(p => path.resolve(p) === path.resolve(oldPlaceholder)), true);
     assert.equal(JSON.parse(fs.readFileSync(path.join(project.path, '.dsh-project.json'), 'utf8')).title, '数据库迁移评审记录');
     assert.equal((await manager.status()).sessions.find(s => s.projectId === project.id).folderMatchesTitle, true);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('successive title updates refresh every earlier compatibility path', async () => {
+  const f = makeFixture();
+  try {
+    const id = 'session-ddddeeee-0000-0000-0000-000000000007';
+    f.addSession(id, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    await manager.reconcile({ reason: 'migration' });
+    const project = registry.state.projects.find(p => p.primarySessionId === id);
+    const placeholder = path.join(f.ws, 'projects', '未命名会话-ddddeeee');
+    f.goLive(id);
+    f.titles.set(id, '第一版标题');
+    await manager.reconcile({ only: [id], reason: 'title' });
+    const firstPath = project.path;
+    assert.equal(fs.realpathSync.native(placeholder), fs.realpathSync.native(firstPath));
+
+    f.titles.set(id, '第二版标题');
+    const second = await manager.reconcile({ only: [id], reason: 'title' });
+    const result = second.results[0];
+    const secondPath = project.path;
+    assert.equal(result.action, 'renamed');
+    assert.notEqual(path.resolve(firstPath), path.resolve(secondPath));
+    assert.equal(project.pathAliases.length, 2);
+    for (const alias of [placeholder, firstPath]) {
+      assert.equal(fs.lstatSync(alias).isSymbolicLink(), true, `${alias} must stay a junction`);
+      assert.equal(fs.realpathSync.native(alias), fs.realpathSync.native(secondPath));
+      assert.equal(fs.readFileSync(path.join(alias, '.dsh-project.json'), 'utf8').includes('第二版标题'), true);
+    }
+    assert.equal(result.aliasActions.every(a => a.action === 'created' || a.action === 'unchanged'), true);
+
+    const again = await manager.reconcile({ only: [id], reason: 'idempotent' });
+    assert.equal(again.results[0].action, 'unchanged');
+    assert.equal(again.results[0].aliasActions.every(a => a.action === 'unchanged'), true);
+    assert.equal((await manager.status()).sessions.find(s => s.projectId === project.id).pathAliases.length, 2);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('reconcile adopts an existing compatibility junction without replacing real directories', async () => {
+  const f = makeFixture();
+  try {
+    const id = 'session-bbbbaaaa-0000-0000-0000-000000000008';
+    f.addSession(id, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    await manager.reconcile({ reason: 'migration' });
+    const project = registry.state.projects.find(p => p.primarySessionId === id);
+    const placeholder = path.join(f.ws, 'projects', '未命名会话-bbbbaaaa');
+    f.goLive(id);
+    f.titles.set(id, '迁移后的标题');
+    await manager.reconcile({ only: [id], reason: 'title' });
+    // Simulate a project renamed by an older plugin build: drop the tracked
+    // alias but keep the real compatibility junction already on disk.
+    project.pathAliases = [];
+    const adopted = await manager.reconcile({ only: [id], reason: 'adopt' });
+    assert.equal(adopted.results[0].aliasActions[0].action, 'unchanged');
+    assert.equal(project.pathAliases.length, 1);
+    assert.equal(path.resolve(project.pathAliases[0]), path.resolve(placeholder));
+    // A real directory at a would-be alias name is never hijacked.
+    const foreign = path.join(f.ws, 'projects', '保留的原生目录');
+    fs.mkdirSync(foreign, { recursive: true });
+    fs.writeFileSync(path.join(foreign, 'keep.txt'), 'keep');
+    project.pathAliases.push(foreign);
+    const refused = await manager.reconcile({ only: [id], reason: 'collision' });
+    assert.equal(refused.results[0].aliasActions.find(a => path.resolve(a.path) === path.resolve(foreign)).action, 'failed');
+    assert.equal(fs.readFileSync(path.join(foreign, 'keep.txt'), 'utf8'), 'keep');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
