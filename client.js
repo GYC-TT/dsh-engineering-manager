@@ -49,6 +49,8 @@ window.__ModuleLoader__.load({
       gitOff: '未初始化 Git',
       gitRemote: '已连接远程',
       resultCount: '显示 {shown} / {total} 个工程',
+      groupProjectCount: '{count} 个工程',
+      ungrouped: '未归类',
       noMatches: '没有匹配的工程。',
       noMatchesHint: '试试清空搜索或切换筛选条件。',
       emptyTitle: '登记库中还没有工程。',
@@ -155,6 +157,8 @@ window.__ModuleLoader__.load({
       gitOff: 'Not initialized',
       gitRemote: 'Has remote',
       resultCount: 'Showing {shown} of {total} projects',
+      groupProjectCount: '{count} projects',
+      ungrouped: 'Uncategorized',
       noMatches: 'No matching projects.',
       noMatchesHint: 'Try clearing the search or changing the filters.',
       emptyTitle: 'No projects in the registry yet.',
@@ -465,7 +469,6 @@ window.__ModuleLoader__.load({
         ),
         project.description ? h('p', { className: 'dem-card__desc' }, project.description) : null,
         h('div', { className: 'dem-tags' },
-          project.workspaceName ? h(Badge, { tone: 'accent' }, project.workspaceName) : null,
           project.kind ? h(Badge, { tone: 'neutral' }, project.kind) : null,
           tags.map((tag) => h(Badge, { key: 'tag-' + tag, tone: 'outline' }, tag)),
           moreTags > 0 ? h(Badge, { tone: 'outline' }, '+' + moreTags) : null
@@ -752,6 +755,25 @@ window.__ModuleLoader__.load({
         });
       }, [snapshot, query, workspace, gitFilter]);
 
+      const groupedProjects = useMemo(() => {
+        const buckets = new Map();
+        for (const project of filtered) {
+          const key = project.workspaceName || '__ungrouped__';
+          if (!buckets.has(key)) buckets.set(key, []);
+          buckets.get(key).push(project);
+        }
+        const compare = (a, b) => {
+          if (a === '__ungrouped__') return 1;
+          if (b === '__ungrouped__') return -1;
+          return String(a).localeCompare(String(b), lang === 'en' ? 'en' : 'zh-CN');
+        };
+        return Array.from(buckets.keys()).sort(compare).map((key) => ({
+          key,
+          label: key === '__ungrouped__' ? t('ungrouped') : key,
+          projects: buckets.get(key),
+        }));
+      }, [filtered, lang, t]);
+
       const handleCopy = useCallback((value) => {
         if (!value) return;
         copyToClipboard(value).then(() => {
@@ -844,10 +866,23 @@ window.__ModuleLoader__.load({
         const hasVisibleProjects = (snapshot.projects || []).length > 0;
         const emptyTitleKey = hasVisibleProjects ? 'noMatches' : (hiddenUnnamed > 0 ? 'emptyOnlyUnnamed' : 'emptyTitle');
         const emptyHintKey = hasVisibleProjects ? 'noMatchesHint' : 'emptyHint';
-        const list = filtered.length
-          ? h('div', { className: 'dem-grid' }, filtered.map((project) => h(ProjectCard, {
-              key: project.id, project: project, t: t, onOpen: setSelectedId,
-            })))
+        const list = groupedProjects.length
+          ? h('div', { className: 'dem-workspace-list' }, groupedProjects.map((group, index) => {
+              const headingId = 'dem-workspace-heading-' + index;
+              return h('section', {
+                key: group.key,
+                className: 'dem-workspace-group',
+                'aria-labelledby': headingId,
+              },
+                h('div', { className: 'dem-workspace-head' },
+                  h('h2', { id: headingId, className: 'dem-workspace-title' }, group.label),
+                  h('span', { className: 'dem-workspace-count' }, t('groupProjectCount', { count: group.projects.length }))
+                ),
+                h('div', { className: 'dem-grid' }, group.projects.map((project) => h(ProjectCard, {
+                  key: project.id, project: project, t: t, onOpen: setSelectedId,
+                })))
+              );
+            }))
           : h('div', { className: 'dem-empty' },
               h('h3', { className: 'dem-empty__title' }, t(emptyTitleKey)),
               h('p', { className: 'dem-empty__text' }, t(emptyHintKey))
@@ -979,6 +1014,12 @@ window.__ModuleLoader__.load({
 .dem-resultbar__count { color: var(--dem-muted); font-size: 12px; }
 .dem-linkbtn { padding: 2px 0; border: 0; background: transparent; color: var(--dem-accent); font-size: 12px; cursor: pointer; }
 .dem-linkbtn:hover { text-decoration: underline; }
+.dem-workspace-list { display: flex; flex-direction: column; gap: 24px; }
+.dem-workspace-group { min-width: 0; }
+.dem-workspace-head { display: flex; align-items: center; gap: 9px; min-width: 0; margin: 0 0 11px; padding: 0 2px; }
+.dem-workspace-head::before { content: ""; flex: none; width: 4px; height: 18px; border-radius: 999px; background: var(--dem-accent); }
+.dem-workspace-title { min-width: 0; margin: 0; color: var(--dem-text); font-size: 16px; font-weight: 670; line-height: 1.4; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.dem-workspace-count { display: inline-flex; align-items: center; flex: none; padding: 1px 8px; border-radius: 999px; background: var(--dem-surface-2); color: var(--dem-muted); font-size: 11px; line-height: 1.6; white-space: nowrap; }
 .dem-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 350px), 1fr)); gap: 14px; align-items: stretch; }
 .dem-card { display: flex; flex-direction: column; min-width: 0; padding: 17px 18px 14px; border: 1px solid var(--dem-border); border-radius: 16px; background: var(--dem-surface); transition: border-color .16s ease, box-shadow .16s ease; }
 .dem-card:hover { border-color: var(--dem-border-strong); box-shadow: 0 7px 22px color-mix(in srgb, var(--dem-text) 7%, transparent); }
