@@ -6,6 +6,7 @@ import { GhClient } from './lib/gh.js';
 import { GitHubResourceManager } from './lib/resources.js';
 import { createEngineeringTools } from './lib/tools.js';
 import { SessionFolderManager } from './lib/session-manager.js';
+import { DASHBOARD_RPC_CHANNEL, handleDashboardRpc } from './lib/dashboard.js';
 import { errorMessage } from './lib/util.js';
 
 export const name = 'dsh-engineering-manager';
@@ -61,6 +62,22 @@ export function apply(ctx, config = {}) {
     const disposers = tools.map(tool => ctx.tools.register(tool));
     return () => { for (const dispose of disposers) { try { dispose?.(); } catch {} } };
   }, 'engineering-manager: tools');
+
+  // The left-sidebar dashboard is a Client plugin in ./client.js. Its data is
+  // served over the authenticated DSH connection instead of a public HTTP
+  // route, so no registry data leaves the current user's Harness session.
+  if (typeof ctx.inject === 'function') {
+    ctx.inject(['connection', 'webServer'], (scope) => {
+      try {
+        scope.connection.rpc.handle(DASHBOARD_RPC_CHANNEL, async (endpoint) => {
+          await ready;
+          return handleDashboardRpc(registry, endpoint);
+        });
+      } catch (error) {
+        logger.warn?.(`engineering-manager: 管理台 RPC 注册失败：${errorMessage(error)}`);
+      }
+    });
+  }
 
   ctx.on('agent/created', async ({ agent, source, signal }) => {
     try {

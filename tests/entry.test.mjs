@@ -16,12 +16,18 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     const workspace = { id: 'ws-1', title: 'DSH-Test', path: ws, sessionIds: [] };
     const registered = [];
     const listeners = {};
+    const rpcHandlers = {};
     const actualCwd = new Map();
     const ctx = {
       logger: { info() {}, warn() {}, error() {} },
       tools: { register(tool) { registered.push(tool); return () => {}; } },
       effect(fn) { fn(); },
       on(name, handler) { listeners[name] = handler; return () => {}; },
+      inject(_services, callback) {
+        callback({
+          connection: { rpc: { handle(channel, handler) { rpcHandlers[channel] = handler; return () => {}; } } },
+        });
+      },
       workspaceRegistry: { list: () => [workspace] },
       workingDirectory: {
         get: session => actualCwd.get(session.id) ?? session.header.cwd,
@@ -31,6 +37,10 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     const api = apply(ctx, { root, workspacesDir, registryDir, autoProvision: true, autoCommitRegistry: false });
     await api.registry.ready;
     assert.deepEqual(registered.map(t => t.name).sort(), ['engineering_git', 'engineering_projects', 'engineering_resource']);
+    assert.equal(typeof rpcHandlers['/dsh-engineering-manager'], 'function');
+    const emptySnapshot = await rpcHandlers['/dsh-engineering-manager']('snapshot');
+    assert.equal(emptySnapshot.ok, true);
+    assert.equal(emptySnapshot.value.stats.total, 0);
     const projectsTool = registered.find(t => t.name === 'engineering_projects');
     const gitTool = registered.find(t => t.name === 'engineering_git');
     const resourceTool = registered.find(t => t.name === 'engineering_resource');
@@ -68,6 +78,11 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     assert.equal(resumed, undefined);
     const after = await projectsTool.execute({ action: 'list' }, { agent: null });
     assert.equal(after.total, 1);
+    const snapshot = await rpcHandlers['/dsh-engineering-manager']('snapshot');
+    assert.equal(snapshot.ok, true);
+    assert.equal(snapshot.value.stats.total, 1);
+    assert.equal(snapshot.value.projects[0].title.startsWith('未命名会话'), true);
+    assert.equal((await rpcHandlers['/dsh-engineering-manager']('missing')).ok, false);
     assert.ok(fs.existsSync(path.join(registryDir, 'registry.json')));
     assert.ok(fs.existsSync(path.join(registryDir, 'index.html')));
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

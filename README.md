@@ -3,8 +3,9 @@
 [![GitHub release](https://img.shields.io/github/v/release/GYC-TT/dsh-engineering-manager)](https://github.com/GYC-TT/dsh-engineering-manager/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-DeepSeek Harness 的 Host 插件：把会话工程目录、本地工程登记库、Git/GitHub 管理评判和经校验的 GitHub 资源获取，收拢成一套可查询、可审计的本地流程。
+DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程登记库、Git/GitHub 管理评判和经校验的 GitHub 资源获取，收拢成一套可查询、可审计的本地流程。打开左侧栏的 **工程管理器** 即可在 DSH 内查看管理台。
 
+![左侧栏工程管理台（演示数据）](assets/screenshot-sidebar.png)
 ![DSH 工程管理看板（演示数据）](assets/screenshot-dashboard.png)
 
 ![工程详情与 Git/GitHub 评判（演示数据）](assets/screenshot-detail.png)
@@ -14,6 +15,7 @@ DeepSeek Harness 的 Host 插件：把会话工程目录、本地工程登记库
 ## 功能
 
 - **每个会话一个工程文件夹**：为新顶层会话建立独立目录，并跟随 DSH 生成的内容标题更新文件夹名、会话工作目录和登记记录。
+- **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录；数据通过当前 DSH 会话的已认证连接读取，页面跟随 DSH 主题并支持中英文。
 - **本地工程登记库**：`registry.json` 是机器可读真源；自动生成 `PROJECTS.md`、`README.md` 和可搜索的单文件离线看板 `index.html`。
 - **Git/GitHub 专业评判**：按六个维度给出 0–100 分的可解释建议，区分「是否需要 Git」与「是否建议 GitHub 托管」。
 - **受保护的 Git 操作**：初始化、忽略规则、提交前疑似密钥和大文件扫描、推送、创建 GitHub 仓库和 Pull Request。
@@ -24,13 +26,13 @@ DeepSeek Harness 的 Host 插件：把会话工程目录、本地工程登记库
 
 要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有第三方运行时依赖。
 
-在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目。也可以直接使用 v1.0.0 的预构建包：
+在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.1.0 的预构建包：
 
 ```sh
-dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.0.0/dsh-engineering-manager-gyc-1.0.0.tgz
+dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.1.0/dsh-engineering-manager-gyc-1.1.0.tgz
 ```
 
-离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.0.0.tgz`。
+离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.1.0.tgz`。
 
 Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要已登录的 GitHub CLI（`gh`）。桌面端由应用自己的 profile 管理，请在应用内安装，不要用 `--profile web` 命令安装到错误 profile。
 
@@ -121,7 +123,7 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 
 ## 已知限制
 
-- Host-only bundle，没有在 DSH 内嵌的管理页面；管理看板是 `registryDir/index.html` 这个独立单文件。
+- 侧栏管理台需要 DSH Web 的 `slots`、`locale`、`connection` 客户端服务；纯 CLI 或无 Web 前端的 Host 上只有工具与离线看板 `registryDir/index.html` 可用。
 - 会话目录命名主要面向 Windows 文件系统规则设计；其他系统未做完整验证。
 - GitHub API 传输回退只支持线性历史；签名提交、合并提交或带额外提交头的未推送提交会被拒绝回退，而不会覆盖远程历史。
 - GitHub Release 资产的校验路径有单元测试覆盖，实际下载仍取决于目标网络能否访问 GitHub 及其重定向域名。

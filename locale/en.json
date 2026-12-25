@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH Engineering Manager",
-    "description": "Manage a dedicated project folder for every top-level session and a local engineering registry. engineering_projects registers and searches projects, engineering_git explains Git/GitHub readiness and runs guarded commit, push and pull-request actions, and engineering_resource assesses the need before verified GitHub downloads. GitHub access reuses the signed-in gh CLI without reading its token. Nothing is pushed, made public, or executed automatically. Data, repository snapshots and the offline dashboard stay in the local registryDir."
+    "description": "Manage a dedicated project folder for every top-level session and a local engineering registry. Open Engineering Manager from the left sidebar to browse projects, Git state, recent assessments, and quarantined downloads. The engineering_projects, engineering_git and engineering_resource tools register projects, run guarded commit/push/pull-request actions, and verify GitHub downloads against an assessment and integrity checks. GitHub access reuses the signed-in gh CLI without reading its token; nothing is pushed, made public, or executed automatically."
   }
 }
