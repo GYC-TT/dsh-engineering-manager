@@ -1,10 +1,28 @@
 {
-  "name": "@local/dsh-engineering-manager",
+  "name": "dsh-engineering-manager-gyc",
   "version": "1.0.0",
-  "private": true,
-  "displayName": "DSH 工程管理器",
-  "description": "集中登记 DSH 工程，为新顶层会话建立独立目录，提供 Git/GitHub 管理评判、安全的本地 Git 操作与按需的 GitHub 资源校验下载。",
+  "description": "Manage per-session project folders, a local project registry, Git/GitHub assessments, guarded Git operations, and verified GitHub resource downloads in DeepSeek Harness.",
+  "license": "MIT",
+  "author": "GYC-TT",
+  "homepage": "https://github.com/GYC-TT/dsh-engineering-manager#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/GYC-TT/dsh-engineering-manager.git"
+  },
+  "bugs": {
+    "url": "https://github.com/GYC-TT/dsh-engineering-manager/issues"
+  },
+  "keywords": [
+    "deepseek",
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "engineering-manager",
+    "git",
+    "github"
+  ],
   "type": "module",
+  "main": "./index.js",
   "exports": {
     ".": "./index.js",
     "./locale/*.json": "./locale/*.json",
@@ -17,7 +35,9 @@
     "locale/*.json",
     "icon.svg",
     "README.md",
-    "docs"
+    "docs",
+    "assets",
+    "screenshots.json"
   ],
   "scripts": {
     "test": "node --test tests/*.test.mjs",

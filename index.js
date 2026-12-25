@@ -1,3 +1,4 @@
+import os from 'node:os';
 import path from 'node:path';
 import { EngineeringRegistry } from './lib/registry.js';
 import { createGitService } from './lib/git.js';
@@ -10,8 +11,14 @@ import { errorMessage } from './lib/util.js';
 export const name = 'dsh-engineering-manager';
 export const inject = ['tools', 'agents', 'workingDirectory', 'workspaceRegistry', 'sessionPersistence'];
 
+function defaultRoot() {
+  if (process.env.DSH_ENGINEERING_MANAGER_ROOT) return path.resolve(process.env.DSH_ENGINEERING_MANAGER_ROOT);
+  if (process.env.DSH_HOME) return path.dirname(path.resolve(process.env.DSH_HOME));
+  return path.join(os.homedir(), 'DeepSeek Harness');
+}
+
 export function apply(ctx, config = {}) {
-  const root = path.resolve(config.root || 'G:\\Agent Workspace-G-2026\\Deepseek Harness');
+  const root = path.resolve(config.root || defaultRoot());
   const workspacesDir = path.resolve(config.workspacesDir || path.join(root, 'workspaces'));
   const registryDir = path.resolve(config.registryDir || path.join(root, 'engineering-registry'));
   const logger = ctx.logger || console;

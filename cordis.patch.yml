@@ -1,17 +1,3 @@
 - insert:
     - id: engineering-manager
-      name: '@local/dsh-engineering-manager'
-      config:
-        root: 'G:\Agent Workspace-G-2026\Deepseek Harness'
-        workspacesDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\workspaces'
-        registryDir: 'G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry'
-        autoProvision: true
-        autoCommitRegistry: true
-        protectedProjectIds:
-          - dsh-engineering-manager
-          - dsh-github-kutong-connector
-          - s-9b7596b7-4bc9-459b-a25e-b4e9816b400b  # @local/dsh-kutong-network-connector 的安装源目录
-        maxDownloadBytes: 20971520
-        maxArchiveBytes: 41943040
-        maxExtractedBytes: 104857600
-        maxArchiveFiles: 2000
+      name: dsh-engineering-manager-gyc
