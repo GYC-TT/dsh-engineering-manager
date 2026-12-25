@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { EngineeringRegistry } from '../lib/registry.js';
-import { SessionFolderManager, safeFolderName, shortSessionId } from '../lib/session-manager.js';
+import { SessionFolderManager, safeFolderName, shortSessionId, linkedPluginPathsForProfile } from '../lib/session-manager.js';
 
 function makeFixture() {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-em-sessions-')));
@@ -12,8 +13,13 @@ function makeFixture() {
   const ws = path.join(workspacesDir, 'DSH-Test');
   const registryDir = path.join(root, 'engineering-registry');
   fs.mkdirSync(ws, { recursive: true });
-  const workspace = { id: 'ws-test', title: 'DSH-Test', path: ws };
+  const workspace = { id: 'ws-test', title: 'DSH-Test', path: ws, sessionIds: [] };
   const headers = new Map(); const events = new Map(); const titles = new Map(); const liveAgents = new Map(); const activeCwd = new Map();
+  workspace.attachSession = async (sessionId) => {
+    const header = headers.get(sessionId);
+    if (!header || header.cwd !== ws) throw new Error(`cannot attach ${sessionId}: cwd does not match the workspace`);
+    if (!workspace.sessionIds.includes(sessionId)) workspace.sessionIds = [sessionId, ...workspace.sessionIds];
+  };
   function addSession(id, title, effectiveCwd = ws) {
     const header = { id, version: 4, createdAt: Date.now(), cwd: ws, isSeeded: false, delegationDepth: 0 };
     headers.set(id, header);
@@ -49,9 +55,9 @@ function makeFixture() {
   return { root, workspacesDir, registryDir, ws, workspace, headers, events, titles, liveAgents, activeCwd, persistence, workingDirectory, agents, sessionTitle, workspaceRegistry, addSession, goLive };
 }
 
-function makeManager(f) {
+function makeManager(f, extra = {}) {
   const registry = new EngineeringRegistry({ root: f.root, workspacesDir: f.workspacesDir, registryDir: f.registryDir, workspaceSource: () => [f.workspace], logger: { warn() {}, info() {} } });
-  const manager = new SessionFolderManager({ registry, agents: f.agents, workingDirectory: f.workingDirectory, getSessionTitle: () => f.sessionTitle, sessionPersistence: f.persistence, workspaceRegistry: f.workspaceRegistry, logger: { warn() {} }, protectedProjectIds: ['pinned-plugin'] });
+  const manager = new SessionFolderManager({ registry, agents: f.agents, workingDirectory: f.workingDirectory, getSessionTitle: () => f.sessionTitle, sessionPersistence: f.persistence, workspaceRegistry: f.workspaceRegistry, logger: { warn() {} }, protectedProjectIds: ['pinned-plugin'], ...extra });
   return { registry, manager };
 }
 
@@ -251,5 +257,109 @@ test('assignment and pathOverrides let registered legacy projects become one-ses
     assert.equal(secondProject.path, movedSource); assert.equal(secondProject.title, '复用工程');
     assert.equal(f.activeCwd.get(id), legacy.path); assert.equal(f.activeCwd.get(secondId), movedSource);
     assert.equal(registry.state.projects.filter(p => p.sessionIds.includes(id)).length, 1);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('a rename blocked by a busy folder only skips that session; every other session still syncs', { skip: process.platform !== 'win32' }, async () => {
+  const f = makeFixture();
+  let child = null;
+  try {
+    const blockedId = 'session-1000abcd-0000-0000-0000-000000000001';
+    const otherId = 'session-2000abcd-0000-0000-0000-000000000002';
+    f.addSession(blockedId, '');
+    f.addSession(otherId, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    await manager.reconcile({ reason: 'migration' });
+    const blockedProject = registry.state.projects.find(p => p.primarySessionId === blockedId);
+    const otherProject = registry.state.projects.find(p => p.primarySessionId === otherId);
+    const blockedPath = blockedProject.path;
+    f.goLive(blockedId); f.goLive(otherId);
+    f.titles.set(blockedId, '被占用的新标题');
+    f.titles.set(otherId, '仍然能改名的会话');
+    child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)'], { cwd: blockedPath, stdio: 'ignore' });
+    await new Promise(resolve => setTimeout(resolve, 800));
+    let result;
+    try { result = await manager.reconcile({ reason: 'title-all' }); }
+    finally {
+      child.kill();
+      await new Promise(resolve => { child.once('exit', resolve); setTimeout(resolve, 2000); });
+      child = null;
+    }
+    const blocked = result.results.find(r => r.sessionId === blockedId);
+    const other = result.results.find(r => r.sessionId === otherId);
+    assert.equal(blocked.action, 'rename-blocked');
+    assert.equal(blocked.path, blockedPath, 'locked session keeps its original directory');
+    assert.equal(blockedProject.path, blockedPath);
+    assert.equal(blockedProject.title, '被占用的新标题', 'title still follows DSH even when the folder cannot move yet');
+    assert.ok(result.warnings.some(w => w.includes(blockedId)), 'the blocked rename is reported as a warning');
+    assert.equal(other.action, 'renamed');
+    assert.equal(path.basename(otherProject.path), '仍然能改名的会话');
+    assert.equal(registry.state.projects.find(p => p.primarySessionId === otherId).title, '仍然能改名的会话');
+    const afterUnlock = await manager.reconcile({ only: [blockedId], reason: 'retry' });
+    assert.equal(afterUnlock.results[0].action, 'renamed', 'a later reconcile retries the blocked rename');
+    assert.equal(path.basename(blockedProject.path), '被占用的新标题');
+  } finally {
+    if (child) { child.kill(); await new Promise(resolve => setTimeout(resolve, 200)); }
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});
+
+test('a profile link: dependency protects its local-plugin folder automatically and the title still updates', async () => {
+  const f = makeFixture();
+  try {
+    const linkedId = 'session-3000abcd-0000-0000-0000-000000000003';
+    const normalId = 'session-4000abcd-0000-0000-0000-000000000004';
+    f.addSession(linkedId, '');
+    f.addSession(normalId, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    await manager.reconcile({ reason: 'migration' });
+    const linkedProject = registry.state.projects.find(p => p.primarySessionId === linkedId);
+    const normalProject = registry.state.projects.find(p => p.primarySessionId === normalId);
+    const linkedPath = linkedProject.path;
+    const profileDir = path.join(f.root, 'profile');
+    fs.mkdirSync(profileDir, { recursive: true });
+    fs.writeFileSync(path.join(profileDir, 'package.json'), JSON.stringify({ dependencies: { '@local/dsh-skills-g': `link:${linkedPath.replace(/\\/g, '/')}` } }));
+    assert.ok(linkedPluginPathsForProfile(profileDir).some(p => path.resolve(p).toLowerCase() === path.resolve(linkedPath).toLowerCase()));
+    const localProtected = makeManager(f, { profileDir });
+    const localLinked = localProtected.registry.state.projects.find(p => p.primarySessionId === linkedId);
+    const localNormal = localProtected.registry.state.projects.find(p => p.primarySessionId === normalId);
+    f.goLive(linkedId); f.goLive(normalId);
+    f.titles.set(linkedId, '侧栏新增 SKILLS-G 技能卡片入口');
+    f.titles.set(normalId, '普通会话的新标题');
+    const result = await localProtected.manager.reconcile({ reason: 'title' });
+    const linked = result.results.find(r => r.sessionId === linkedId);
+    const normal = result.results.find(r => r.sessionId === normalId);
+    assert.equal(linked.action, 'pinned');
+    assert.equal(linked.protection, 'linked-plugin');
+    assert.equal(localLinked.path, linkedPath, 'linked local-plugin folder must not move');
+    assert.equal(localLinked.title, '侧栏新增 SKILLS-G 技能卡片入口', 'the registry title still follows the DSH title');
+    assert.equal(JSON.parse(fs.readFileSync(path.join(linkedPath, '.dsh-project.json'), 'utf8')).title, '侧栏新增 SKILLS-G 技能卡片入口');
+    assert.equal(normal.action, 'renamed');
+    assert.equal(path.basename(localNormal.path), '普通会话的新标题');
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
+test('a full reconcile reattaches sessions that existed before their DSH workspace was created (Ungrouped repair)', async () => {
+  const f = makeFixture();
+  try {
+    const a = 'session-5000abcd-0000-0000-0000-000000000005';
+    const b = 'session-6000abcd-0000-0000-0000-000000000006';
+    f.addSession(a, '早于工作区的会话');
+    f.addSession(b, '');
+    const { registry, manager } = makeManager(f);
+    await registry.init();
+    assert.deepEqual([...f.workspace.sessionIds], [], 'fixture starts with a workspace that has no members');
+    const first = await manager.reconcile({ reason: 'migration' });
+    assert.deepEqual(first.workspaceMembership.attached.map(x => x.sessionId).sort(), [a, b].sort());
+    assert.deepEqual([...f.workspace.sessionIds].sort(), [a, b].sort());
+    assert.equal(first.workspaceMembership.warnings.length, 0);
+    const status = await manager.status();
+    assert.ok(status.sessions.every(s => s.workspaceMember === true));
+    const again = await manager.reconcile({ reason: 'idempotent' });
+    assert.equal(again.workspaceMembership.attached.length, 0, 'membership repair is idempotent');
+    const partial = await manager.reconcile({ only: [a], reason: 'title' });
+    assert.deepEqual(partial.workspaceMembership, { attached: [], warnings: [] }, 'a single-session title sync does not scan workspace membership');
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });

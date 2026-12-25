@@ -18,6 +18,12 @@ function defaultRoot() {
   return path.join(os.homedir(), 'DeepSeek Harness');
 }
 
+function defaultProfileDir() {
+  if (process.env.DSH_PROFILE_DIR) return path.resolve(process.env.DSH_PROFILE_DIR);
+  if (process.env.DSH_HOME && process.env.DSH_PROFILE) return path.join(process.env.DSH_HOME, 'profiles', process.env.DSH_PROFILE);
+  return null;
+}
+
 export function apply(ctx, config = {}) {
   const root = path.resolve(config.root || defaultRoot());
   const workspacesDir = path.resolve(config.workspacesDir || path.join(root, 'workspaces'));
@@ -40,6 +46,13 @@ export function apply(ctx, config = {}) {
     sessionPersistence: typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence,
     workspaceRegistry: ctx.workspaceRegistry, logger,
     protectedProjectIds: config.protectedProjectIds,
+    // Read the live profile's link:/file: dependencies so a local plugin
+    // folder is protected from title-driven renames without a hand list.
+    // The host does not export DSH_PROFILE_DIR to itself (that is a shell-only
+    // variable); profileContext.dir is the live Host's own profile directory.
+    profileDir: config.profileDir
+      || (typeof ctx.get === 'function' ? ctx.get('profileContext')?.dir : ctx.profileContext?.dir)
+      || defaultProfileDir(),
   });
 
   const ready = registry.init();
@@ -92,6 +105,7 @@ export function apply(ctx, config = {}) {
   // Mirror DSH-generated session titles to project folders. The DSH session
   // title in the UI is the source of truth; we never invent a content title.
   const pendingTitleSessions = new Set();
+  const retryTitleSessions = new Set();
   let titleTimer = null;
   const titleTimerMaybeUnref = (t) => { if (t && typeof t.unref === 'function') t.unref(); return t; };
   const flushPendingTitles = () => {
@@ -102,7 +116,16 @@ export function apply(ctx, config = {}) {
       if (!live || live.status === 'idle') { pendingTitleSessions.delete(id); readyIds.push(id); }
     }
     if (readyIds.length) {
-      sessions.reconcile({ only: readyIds, reason: 'title' }).catch((error) => {
+      sessions.reconcile({ only: readyIds, reason: 'title' }).then((result) => {
+        // A folder locked by another process (Windows busy rename) is retried
+        // when its own agent next becomes idle; a healthy reconcile clears it.
+        for (const item of result?.results || []) {
+          const id = String(item.sessionId || '');
+          if (!id) continue;
+          if (item.action === 'rename-blocked' || item.action === 'failed') retryTitleSessions.add(id);
+          else retryTitleSessions.delete(id);
+        }
+      }).catch((error) => {
         logger.warn?.(`engineering-manager: 标题驱动重命名失败：${errorMessage(error)}`);
       });
     }
@@ -120,10 +143,14 @@ export function apply(ctx, config = {}) {
     }
   });
   ctx.on('agent/status', ({ agent, status }) => {
-    if (status === 'idle' && pendingTitleSessions.has(String(agent.id))) scheduleTitleFlush();
+    if (status !== 'idle') return;
+    const id = String(agent.id);
+    if (pendingTitleSessions.has(id)) scheduleTitleFlush();
+    else if (retryTitleSessions.has(id)) { pendingTitleSessions.add(id); scheduleTitleFlush(); }
   });
   ctx.effect(() => () => {
     pendingTitleSessions.clear();
+    retryTitleSessions.clear();
     if (titleTimer) { clearTimeout(titleTimer); titleTimer = null; }
   }, 'engineering-manager: title folder timers');
 

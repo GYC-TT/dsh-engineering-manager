@@ -29,8 +29,10 @@
 
 - 每个顶层会话只对应一个文件夹：`workspaces\<原DSH工作区>\projects\<DSH 会话标题>`。当前会话有效工作目录就是它；会话的文件/资料/输出都必须在该目录中，不放到工作区根。
 - 查看：`engineering_projects { "action": "sessions" }`。它返回每个会话的 DSH 标题、原始工作区、有效工作目录与项目文件夹，以及 `folderMatchesTitle`。
-- 手动校准（通常不需要，启动和标题事件会自动校准）：`engineering_projects { "action": "reconcile_sessions" }`。它幂等地创建缺失目录、按 DSH 当前标题重命名、更新登记记录并切换有效工作目录；不会发明标题。
-- 新建会话初始是 `未命名会话-<短ID>`。DSH 根据首轮内容生成会话标题后，标题事件触发；本轮结束/空闲时文件夹和登记名称自动改成内容标题，同时更新工作目录。空白会话没有任何内容，DSH 不显示它们，因此保留稳定占位名。
+- 手动校准（通常不需要，启动和标题事件会自动校准）：`engineering_projects { "action": "reconcile_sessions" }`。它幂等地创建缺失目录、按 DSH 当前标题重命名、更新登记记录并切换有效工作目录；不会发明标题。全量校准还会把 `header.cwd` 指向某个工作区、却未被该工作区 `sessionIds` 计入的顶层会话重新 `attachSession` 回该工作区（修复侧栏的「未分组」）。
+- 新建会话初始是 `未命名会话-<短ID>`。DSH 根据首轮内容生成会话标题后，标题事件触发；本轮结束/空闲时文件夹和登记名称自动改成内容标题，同时更新工作目录。空白会话没有任何内容，DSH 不显示它们，因此保留稳定占位名（不会自动消失，插件也不伪造标题）。
+- 单个会话目录改名被其他进程占用（Windows `EBUSY`/`EPERM`/`EACCES`）时只跳过该会话并返回 warning，其他会话继续同步；登记标题仍立即跟随 DSH 标题，该会话下次空闲时自动重试改名，下次校准也会再试。通过 profile `package.json` 的 `link:`/`file:` 依赖链接进来的本地插件目录自动受保护（`protection: linked-plugin`）：目录不改名，登记标题仍跟随 DSH 标题，避免再次出现改名破坏 profile 链接/整个同步被卡住的情况。
+- `engineering_projects { "action": "sessions" }` 的 `workspaceMember` 为 `false` 但 `workspace` 非空，说明该会话在 DSH 的「未分组」里；全量 `reconcile_sessions` 会自动重新挂回。
 - 改名前后的路径都可用：旧路径会保留为指向当前文件夹的兼容 junction（`pathAliases` 记录，`sessions` 可查看），多次改名会刷新全部旧入口。这样已经发出的 Markdown 链接与 `present` 交付卡片（两者只记绝对路径、不复制内容）不会因自动改名失效；如遇真实目录占用兼容路径，会记录 warning 而不覆盖。
 - 文件名只做 Windows 安全清洗（非法字符、尾随点/空格、保留名、80 字符上限）；标题重复时追加会话短 ID。标题是唯一命名依据，不手工设定前缀/序号。
 - 若从旧的共享工作区迁移，可一次性使用 `reconcile_sessions` 的 `assignments` / `pathOverrides` 映射已有工程。常规使用不要自行传入这些迁移参数。
