@@ -1,6 +1,6 @@
 # DSH 工程管理器
 
-[![npm version](https://img.shields.io/npm/v/dsh-engineering-manager-gyc)](https://www.npmjs.com/package/dsh-engineering-manager-gyc)
+[![GitHub release](https://img.shields.io/github/v/release/GYC-TT/dsh-engineering-manager)](https://github.com/GYC-TT/dsh-engineering-manager/releases)
 [![license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 DeepSeek Harness 的 Host 插件：把会话工程目录、本地工程登记库、Git/GitHub 管理评判和经校验的 GitHub 资源获取，收拢成一套可查询、可审计的本地流程。
@@ -22,13 +22,15 @@ DeepSeek Harness 的 Host 插件：把会话工程目录、本地工程登记库
 
 ## 安装
 
-要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有 npm 运行依赖。
+要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有第三方运行时依赖。
 
-在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；也可以在终端通过 DSH CLI 安装：
+在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目。也可以直接使用 v1.0.0 的预构建包：
 
 ```sh
-dsh plugin --profile <profile> add dsh-engineering-manager-gyc
+dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.0.0/dsh-engineering-manager-gyc-1.0.0.tgz
 ```
+
+离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.0.0.tgz`。
 
 Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要已登录的 GitHub CLI（`gh`）。桌面端由应用自己的 profile 管理，请在应用内安装，不要用 `--profile web` 命令安装到错误 profile。
 
@@ -129,7 +131,7 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 node --test tests/*.test.mjs
 ```
 
-也可以在 npm 包目录运行 `npm test`。测试使用临时目录，不访问真实登记库或 GitHub。发布包可以通过 `npm pack` 检查内容。
+也可以在源码目录运行 `npm test`（需要本机有 npm）。测试使用临时目录，不访问真实登记库或 GitHub。发布包可以通过 `npm pack` 检查内容。
 
 ## 许可
 
