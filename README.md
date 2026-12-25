@@ -19,6 +19,7 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 - **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录。工程卡片**按工作区分组**，每组显示工作区名称和工程数量，组内保持卡片网格；搜索、工作区筛选和 Git 状态筛选后的结果仍按工作区分组。每张工程卡片的工程名称下方用 **50–100 字**描述本工程核心内容，卡片底部只保留 **工程详情** 按钮。
 - **工程详情与核心成果**：详情页进一步简述工程的核心内容及成果，用「核心成果链接」直接打开关键交付物（本地文件或网页），并提供 **工程入口** 按钮打开整个工程文件夹，便于继续查看工程内容与成果。
 - **隐藏未命名占位工程**：新建顶层会话时，DSH 在生成内容标题前会先创建 `未命名会话 · 短ID` 的临时目录；这类占位记录会在管理台中自动隐藏并显示数量说明，待标题生成并同步为正式工程后自动显示为卡片。从未发送过首轮内容的空白会话会一直是占位（DSH 自己也不在侧栏显示它们），直到首次对话生成标题或被归档；插件不伪造标题，也不删除这些目录。登记库仍保留占位记录，不会丢失新会话目录。
+- **信达雅的工程命名**：每个顶层会话的首次完整回合结束后，命名器会读取用户请求、最近的助手结论、登记库核心简介与成果以及顶层交付物，请当前会话模型拟一个 **信、达、雅** 的正式名称——忠于核心内容，清楚明白，克制有文气。名称经 DSH `sessionTitle.rename` 写回会话，随后沿用目录同步与旧路径兼容 junction；自动过程不阻塞对话，输出不合法或调用失败时保留原标题。用户手动改过的名字、已润色记录不会自动覆盖；可显式用 `engineering_projects` 的 `curate_title` 单工程或 `all:true` 批量润色，`dryRun:true` 只预览实时会话，`title` 可直接指定，`force:true` 才能覆盖用户命名或已润色标题。
 - **本地工程登记库**：`registry.json` 是机器可读真源；自动生成 `PROJECTS.md`、`README.md` 和可搜索的单文件离线看板 `index.html`。
 - **Git/GitHub 专业评判**：按六个维度给出 0–100 分的可解释建议，区分「是否需要 Git」与「是否建议 GitHub 托管」。
 - **受保护的 Git 操作**：初始化、忽略规则、提交前疑似密钥和大文件扫描、推送、创建 GitHub 仓库和 Pull Request。
@@ -29,13 +30,13 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 
 要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有第三方运行时依赖。
 
-在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.5.0 的预构建包：
+在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.6.0 的预构建包：
 
 ```sh
-dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.5.0/dsh-engineering-manager-gyc-1.5.0.tgz
+dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.6.0/dsh-engineering-manager-gyc-1.6.0.tgz
 ```
 
-离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.5.0.tgz`。
+离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.6.0.tgz`。
 
 Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要已登录的 GitHub CLI（`gh`）。桌面端由应用自己的 profile 管理，请在应用内安装，不要用 `--profile web` 命令安装到错误 profile。
 
@@ -50,6 +51,10 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 | `registryDir` | `<root>/engineering-registry` | 登记库、离线看板与下载隔离区 |
 | `autoProvision` | `true` | 为新顶层会话自动建立独立目录并登记 |
 | `autoCommitRegistry` | `true` | 登记库有本地 Git 时自动提交清单变更，不自动推送 |
+| `autoName` | `true` | 首次完整回合结束后按「信达雅」润色会话/工程名称；设为 `false` 可关闭 |
+| `nameProvider` / `nameModel` | 会话当前路由 | 可选的命名模型路由，两项需同时设置 |
+| `nameDelayMs` / `nameTimeoutMs` / `nameMaxTokens` | 2500 / 90000 / 8192 | 润色前的等待、超时与输出上限 |
+| `nameReasoningEffort` / `nameMaxChars` | 会话当前档位 / 28 | 可选的推理档位与标题最大 Unicode 字符数 |
 | `protectedProjectIds` | `[]` | 标题变化时保持目录不动的工程 ID 列表 |
 | `maxDownloadBytes` | 20 MiB | 单个 raw / Release 资产上限 |
 | `maxArchiveBytes` | 40 MiB | 单个 tar.gz 压缩包上限 |
@@ -87,8 +92,11 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 | `sessions` | 列出会话标题、工作目录与独立项目文件夹 |
 | `reconcile_sessions` | 以幂等方式建立、重命名和重新关联会话文件夹 |
 | `push_registry` | 把登记库本地提交推送到其 GitHub origin，不制造新提交 |
+| `curate_title` | 按「信达雅」用模型润色会话/工程名并应用；可指定 `project`、`all:true`、`dryRun:true`、`force:true`，或直接给 `title` |
 
 `update`（以及 `register`）可设置工程内容字段：`description` 是卡片上 50–100 字的工程核心简介；`detail` 是详情页的“核心内容与成果”说明；`outcomes` 是最多 8 项核心成果链接，每项由 `label` 加 `path`（工程内相对路径）或 `url`（`http(s)` URL）二者之一组成。路径越界、非 `http(s)` URL 会被拒绝，卡片本身只展示经过校验的文本与链接。
+
+`curate_title` 单工程模式读取当前或已保存的会话（必要时临时恢复，处理后释放），只把人类消息的可见文本、最近助手结论以及登记库/目录的工程证据送入命名模型，不送 reasoning 或工具输出；模型路由默认沿用该会话最后的请求路由，可通过 `nameProvider`/`nameModel` 覆盖。`title` 参数可跳过模型直接应用人工拟定名；`force:true` 才覆盖用户手动名或本插件已记录的润色；`all:true` 批量处理已命名工程（跳过当前正在执行的会话和未命名占位工程）。改名失败或模型调用失败时保留原标题与旧目录。
 
 ### `engineering_git`
 
@@ -116,7 +124,7 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 - `profile` 的 `package.json` 中 `link:` / `file:` 依赖指向的本地插件目录（也包括 `node_modules/<包名>` junction 解析后的真实目录）会被自动识别并保护：它的工程目录不会因 DSH 标题变化而改名（改名会破坏 profile 链接，且被 Node 加载/文件监听占用），但 `project.title` 和 `.dsh-project.json` 的标题仍然跟随 DSH 标题。这样不再依赖手工维护 `protectedProjectIds`。
 - 全量 `reconcile_sessions`（以及启动校准）还会修复工作区成员关系：对每个 `header.cwd` 恰好等于某个 DSH 工作区路径、但不在该工作区 `sessionIds` 中的顶层会话，调用 `Workspace.attachSession(sessionId)` 把它重新计入该工作区。DSH 只在工作区注册表第一次初始化时按目录回填历史会话；后来新加的（或删除后重新加回的）工作区不会接管以前在该目录跑过的会话——这正是 DSH 侧栏出现「未分组」的原因。只按不可变的 `header.cwd` 精确匹配，绝不把无关会话塞进工作区。
 - 为避免已经发布的文件链接和 `present` 卡片因改名失效，自动会话目录每次改名后会在每个曾用路径留下 NTFS junction / 符号链接兼容入口，并随下一次改名刷新所有入口；真实文件或目录不会被覆盖。曾用路径记录在项目的 `pathAliases` 中，可在 `engineering_projects { "action": "sessions" }` 查看。
-- 目录名会做 Windows 安全清洗（非法字符、保留名、尾随点/空格、长度限制）；重名时追加会话短 ID。标题始终来自 DSH，不自行发明标题。
+- 目录名会做 Windows 安全清洗（非法字符、保留名、尾随点/空格、长度限制）；重名时追加会话短 ID。DSH 仍先给出自动标题；工程命名器随后从完整回合的实际内容提炼「信达雅」的名称，以 DSH 的 `sessionTitle.rename` 写回并同步目录。手动命名和已被本插件润色过的标题默认保持不变。
 - 恢复历史会话、fork、子代理等不会重复建档。标题同步在插件启用期间自动发生。
 - `engineering_projects { "action": "sessions" }` 的每行新增 `workspaceMember`：该会话是否真正计入了当前 DSH 工作区的分组；为 `false` 但 `workspace` 有值表示它属于「未分组」，执行一次 `reconcile_sessions` 即可重新挂回。
 - 禁用或移除插件会停止自动建档、标题同步和工具，但不会删除已有登记库、工程目录或 Git 仓库；重新启用后继续使用同一个 `registryDir`。

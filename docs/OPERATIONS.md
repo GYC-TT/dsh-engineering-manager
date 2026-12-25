@@ -1,6 +1,6 @@
 # 日常操作速查
 
-现行自动化边界：自动建目录/登记、会话空闲后同步标题、登记库本地自动提交；Git 评判、初始化、提交、推送和创建 PR 都是显式动作，不自动执行。详细策略见 `README.md` 的“自动化边界（现行策略）”。
+现行自动化边界：自动建目录/登记、会话空闲后同步标题、首次完整回合结束后按「信、达、雅」润色工程名（不覆盖用户命名）、登记库本地自动提交；Git 评判、初始化、提交、推送和创建 PR 都是显式动作，不自动执行。详细策略见 `README.md` 的“自动化边界（现行策略）”。
 
 ## 左侧栏管理台
 
@@ -11,6 +11,13 @@
 - 工程核心简介 `description`、详情 `detail` 和核心成果 `outcomes` 存在登记库中，可用 `engineering_projects { "action": "update", "project": "<工程ID>", "description": "...", "detail": "...", "outcomes": [{ "label": "...", "path": "相对路径" }, { "label": "...", "url": "https://..." }] }` 维护。`outcomes` 的 `path` 必须留在该工程内。
 - 数据来自 Host 的 `/dsh-engineering-manager` 连接 RPC（`snapshot` 端点），沿用当前 DSH 会话认证，不新增公开 HTTP 路由。客户端只接收裁剪后的快照，不读取登记库文件。
 - 登记库的离线看板 `registryDir/index.html` 仍然自动生成，可独立离线打开；侧栏管理台与它读取的是同一份本地登记库。
+
+## 工程命名（信、达、雅）
+
+- 自动命名在顶层会话首个**完整回合结束且空闲**后触发一次：读取用户请求、最近的助手结论、登记库的简介/详情/成果和工程顶层文件，请该会话的当前模型拟名。要求忠于实际核心内容（不把途中提议当成果）、说人话、简洁有文气；模型输出只取一行并校验长度与 Windows 文件夹安全字符。失败或没有可用标题时保留原名，不打断对话。
+- 应用名称通过 DSH 的 `sessionTitle.rename` 写回（因此是固定的用户来源标题，不再被 DSH 的首次自动标题覆盖），随后调用既有 `sessions.reconcile` 同步 `.dsh-project.json`、README、登记库、工作目录与旧路径 junction。被占用的目录保留旧名并记录 warning，之后校准可重试；通过 profile 链接保护的本地插件目录只改标题，不改目录名。
+- 自动流程不覆盖 DSH 标记为用户手动命名的标题，也不重复润色已有 `titleCuration` 记录的工程。需要明确重拟或指定时：`engineering_projects { "action": "curate_title", "project": "<工程ID>", "dryRun": true }` 只看候选（仅对实时会话支持）；`"force": true` 才覆盖手动/旧润色；`"title": "指定名"` 跳过模型直接应用；`"all": true` 批量处理已命名工程，自动跳过当前执行会话与未命名占位，必要时临时恢复并释放已保存的会话。
+- 命名元数据（原题名、新题名、模型、时间、原因）保存在登记库工程的 `titleCuration`。可用配置 `autoName:false` 关闭自动润色；`nameProvider`/`nameModel`/`nameReasoningEffort` 可调整命名模型与推理档，默认沿用会话当前路由与档位，`nameTimeoutMs` 默认 90000 ms、`nameMaxTokens` 默认 8192。
 
 ## 开始工作前
 
@@ -27,7 +34,7 @@
 
 ## 会话独立文件夹与内容命名
 
-- 每个顶层会话只对应一个文件夹：`workspaces\<原DSH工作区>\projects\<DSH 会话标题>`。当前会话有效工作目录就是它；会话的文件/资料/输出都必须在该目录中，不放到工作区根。
+- 每个顶层会话只对应一个文件夹：`workspaces\<原DSH工作区>\projects\<DSH 会话标题>`（经过信达雅命名后为润色后的标题）。当前会话有效工作目录就是它；会话的文件/资料/输出都必须在该目录中，不放到工作区根。
 - 查看：`engineering_projects { "action": "sessions" }`。它返回每个会话的 DSH 标题、原始工作区、有效工作目录与项目文件夹，以及 `folderMatchesTitle`。
 - 手动校准（通常不需要，启动和标题事件会自动校准）：`engineering_projects { "action": "reconcile_sessions" }`。它幂等地创建缺失目录、按 DSH 当前标题重命名、更新登记记录并切换有效工作目录；不会发明标题。全量校准还会把 `header.cwd` 指向某个工作区、却未被该工作区 `sessionIds` 计入的顶层会话重新 `attachSession` 回该工作区（修复侧栏的「未分组」）。
 - 新建会话初始是 `未命名会话-<短ID>`。DSH 根据首轮内容生成会话标题后，标题事件触发；本轮结束/空闲时文件夹和登记名称自动改成内容标题，同时更新工作目录。空白会话没有任何内容，DSH 不显示它们，因此保留稳定占位名（不会自动消失，插件也不伪造标题）。

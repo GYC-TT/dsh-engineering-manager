@@ -6,6 +6,7 @@ import { GhClient } from './lib/gh.js';
 import { GitHubResourceManager } from './lib/resources.js';
 import { createEngineeringTools } from './lib/tools.js';
 import { SessionFolderManager } from './lib/session-manager.js';
+import { ProjectTitleCurator } from './lib/title-curator.js';
 import { DASHBOARD_RPC_CHANNEL, handleDashboardRpc } from './lib/dashboard.js';
 import { errorMessage } from './lib/util.js';
 
@@ -40,9 +41,13 @@ export function apply(ctx, config = {}) {
     registry, gh,
     options: { maxDownloadBytes: config.maxDownloadBytes, maxArchiveBytes: config.maxArchiveBytes, maxExtractedBytes: config.maxExtractedBytes, maxArchiveFiles: config.maxArchiveFiles },
   });
+  const getService = (name) => {
+    try { return typeof ctx.get === 'function' ? ctx.get(name) : ctx[name]; }
+    catch { return undefined; }
+  };
   const sessions = new SessionFolderManager({
     registry, agents: ctx.agents, workingDirectory: ctx.workingDirectory,
-    getSessionTitle: () => (typeof ctx.get === 'function' ? ctx.get('sessionTitle') : ctx.sessionTitle),
+    getSessionTitle: () => getService('sessionTitle'),
     sessionPersistence: typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence,
     workspaceRegistry: ctx.workspaceRegistry, logger,
     protectedProjectIds: config.protectedProjectIds,
@@ -53,6 +58,21 @@ export function apply(ctx, config = {}) {
     profileDir: config.profileDir
       || (typeof ctx.get === 'function' ? ctx.get('profileContext')?.dir : ctx.profileContext?.dir)
       || defaultProfileDir(),
+  });
+  const titleCurator = new ProjectTitleCurator({
+    registry, agents: ctx.agents, logger,
+    getSessions: () => getService('sessions'),
+    getSessionTitle: () => getService('sessionTitle'),
+    getLlm: () => getService('llm'),
+    enabled: config.autoName !== false,
+    delayMs: config.nameDelayMs ?? 2500,
+    timeoutMs: config.nameTimeoutMs ?? 90000,
+    maxTokens: config.nameMaxTokens ?? 8192,
+    provider: config.nameProvider || null,
+    model: config.nameModel || null,
+    reasoningEffort: config.nameReasoningEffort || null,
+    maxTitleCodePoints: config.nameMaxChars ?? 28,
+    afterRename: async (sessionId) => { await sessions.reconcile({ only: [sessionId], reason: 'title-curation' }); },
   });
 
   const ready = registry.init();
@@ -70,7 +90,7 @@ export function apply(ctx, config = {}) {
     await git.addAndCommitPaths(registryDir, ['registry.json', 'PROJECTS.md', 'index.html', 'README.md', '.gitignore'], `registry: ${reason}`);
   });
 
-  const tools = createEngineeringTools({ registry, git, resources, gh, sessions, getForge: () => (typeof ctx.get === 'function' ? ctx.get('forge') : ctx.forge) });
+  const tools = createEngineeringTools({ registry, git, resources, gh, sessions, titleCurator, getForge: () => getService('forge') });
   ctx.effect(() => {
     const disposers = tools.map(tool => ctx.tools.register(tool));
     return () => { for (const dispose of disposers) { try { dispose?.(); } catch {} } };
@@ -136,6 +156,8 @@ export function apply(ctx, config = {}) {
     titleTimer = titleTimerMaybeUnref(setTimeout(() => { titleTimer = null; flushPendingTitles(); }, 1500));
   }
   ctx.on('session/event', (session, event) => {
+    try { titleCurator.noteSessionEvent(session, event); }
+    catch (error) { logger.warn?.(`engineering-manager: 工程命名润色安排失败：${errorMessage(error)}`); }
     if (registry.state.sessionFolderLayout !== 'v2') return;
     if (event?.type === 'session/title' && session?.id) {
       pendingTitleSessions.add(String(session.id));
@@ -152,8 +174,9 @@ export function apply(ctx, config = {}) {
     pendingTitleSessions.clear();
     retryTitleSessions.clear();
     if (titleTimer) { clearTimeout(titleTimer); titleTimer = null; }
+    titleCurator.dispose();
   }, 'engineering-manager: title folder timers');
 
   logger.info?.(`engineering-manager: 已加载；登记库 ${registryDir}`);
-  return { registry, git, gh, resources, sessions };
+  return { registry, git, gh, resources, sessions, titleCurator };
 }

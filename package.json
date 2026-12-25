@@ -1,7 +1,7 @@
 {
   "name": "dsh-engineering-manager-gyc",
-  "version": "1.5.0",
-  "description": "Manage per-session project folders in a left-sidebar dashboard with project cards grouped by workspace, curated briefs, core outcome links, and Git/GitHub assessments for DeepSeek Harness.",
+  "version": "1.6.0",
+  "description": "Manage per-session project folders in DeepSeek Harness with a workspace-grouped dashboard and faithful, clear, elegant AI-curated project names that reflect each session's core content.",
   "license": "MIT",
   "author": "GYC-TT",
   "homepage": "https://github.com/GYC-TT/dsh-engineering-manager#readme",
