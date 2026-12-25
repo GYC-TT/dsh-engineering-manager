@@ -8,14 +8,16 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 ![左侧栏工程管理台（演示数据）](assets/screenshot-sidebar.png)
 ![DSH 工程管理看板（演示数据）](assets/screenshot-dashboard.png)
 
-![工程详情与 Git/GitHub 评判（演示数据）](assets/screenshot-detail.png)
+![工程详情：核心内容、核心成果链接与评分拆分（演示数据）](assets/screenshot-detail.png)
 
 > 截图使用合成演示数据，不代表任何实际用户的工程内容。
 
 ## 功能
 
 - **每个会话一个工程文件夹**：为新顶层会话建立独立目录，并跟随 DSH 生成的内容标题更新文件夹名、会话工作目录和登记记录。
-- **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录。**每张工程卡片上的「进入工程」直接打开该工程的文件夹**（Windows 资源管理器 / 系统文件管理器），可立即查看工程内容与成果；工程详情页也提供同一入口。数据通过当前 DSH 会话的已认证连接读取，页面跟随 DSH 主题并支持中英文。
+- **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录。每张工程卡片的工程名称下方用 **50–100 字**描述本工程核心内容，卡片底部只保留 **工程详情** 按钮。
+- **工程详情与核心成果**：详情页进一步简述工程的核心内容及成果，用「核心成果链接」直接打开关键交付物（本地文件或网页），并提供 **工程入口** 按钮打开整个工程文件夹，便于继续查看工程内容与成果。
+- **隐藏未命名占位工程**：新建顶层会话时，DSH 在生成内容标题前会先创建 `未命名会话 · 短ID` 的临时目录；这类占位记录会在管理台中自动隐藏并显示数量说明，待标题生成并同步为正式工程后自动显示为卡片。登记库仍保留占位记录，不会丢失新会话目录。
 - **本地工程登记库**：`registry.json` 是机器可读真源；自动生成 `PROJECTS.md`、`README.md` 和可搜索的单文件离线看板 `index.html`。
 - **Git/GitHub 专业评判**：按六个维度给出 0–100 分的可解释建议，区分「是否需要 Git」与「是否建议 GitHub 托管」。
 - **受保护的 Git 操作**：初始化、忽略规则、提交前疑似密钥和大文件扫描、推送、创建 GitHub 仓库和 Pull Request。
@@ -26,13 +28,13 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 
 要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有第三方运行时依赖。
 
-在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.2.0 的预构建包：
+在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.3.0 的预构建包：
 
 ```sh
-dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.2.0/dsh-engineering-manager-gyc-1.2.0.tgz
+dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.3.0/dsh-engineering-manager-gyc-1.3.0.tgz
 ```
 
-离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.2.0.tgz`。
+离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.3.0.tgz`。
 
 Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要已登录的 GitHub CLI（`gh`）。桌面端由应用自己的 profile 管理，请在应用内安装，不要用 `--profile web` 命令安装到错误 profile。
 
@@ -78,12 +80,14 @@ Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要
 | `get` | 查看工程详情、最近 Git 评判、资源评审和登记文件位置 |
 | `current` | 查询当前会话关联的工程 |
 | `register` | 登记一个位于 `workspaces` 内的已有目录，不移动文件 |
-| `update` | 修改登记名称、说明、类型或标签 |
+| `update` | 修改登记名称、说明、详情、核心成果链接、类型或标签 |
 | `link_current` | 将当前会话关联到指定工程 |
 | `sync` | 重新发现工程、刷新 Git 快照并重生成看板 |
 | `sessions` | 列出会话标题、工作目录与独立项目文件夹 |
 | `reconcile_sessions` | 以幂等方式建立、重命名和重新关联会话文件夹 |
 | `push_registry` | 把登记库本地提交推送到其 GitHub origin，不制造新提交 |
+
+`update`（以及 `register`）可设置工程内容字段：`description` 是卡片上 50–100 字的工程核心简介；`detail` 是详情页的“核心内容与成果”说明；`outcomes` 是最多 8 项核心成果链接，每项由 `label` 加 `path`（工程内相对路径）或 `url`（`http(s)` URL）二者之一组成。路径越界、非 `http(s)` URL 会被拒绝，卡片本身只展示经过校验的文本与链接。
 
 ### `engineering_git`
 

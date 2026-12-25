@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildDashboardSnapshot, handleDashboardRpc, DASHBOARD_RPC_CHANNEL } from '../lib/dashboard.js';
+import path from 'node:path';
+import { buildDashboardSnapshot, handleDashboardRpc, DASHBOARD_RPC_CHANNEL, isUnnamedProject } from '../lib/dashboard.js';
 
 const assessment = {
   id: 'git-1',
@@ -22,7 +23,13 @@ function sampleRegistry() {
   const projects = [
     {
       id: 'p1', title: '示例工程', path: '/workspaces/demo/p1', kind: 'software', origin: 'auto',
-      workspaceName: 'DSH-Test', description: '演示说明', tags: ['demo'], sessionIds: ['session-1'],
+      workspaceName: 'DSH-Test', description: '演示说明', detail: '核心内容与成果简介。', tags: ['demo'], sessionIds: ['session-1'],
+      outcomes: [
+        { label: '结果 PDF', path: 'output/result.pdf' },
+        { label: '项目主页', url: 'https://example.com/demo' },
+        { label: '越界文件', path: '../secret.txt' },
+        { label: '非法链接', url: 'javascript:alert(1)' },
+      ],
       missing: false, createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-25T08:10:00.000Z',
       git: {
         initialized: true, branch: 'main', clean: true, commitCount: 4, remoteUrl: 'https://github.com/example/demo',
@@ -36,10 +43,15 @@ function sampleRegistry() {
       missing: true, tags: [], sessionIds: [], createdAt: '2026-12-24T00:00:00.000Z', updatedAt: '2026-12-24T00:00:00.000Z',
       git: { initialized: false },
     },
+    {
+      id: 'p3', title: '未命名会话 · deadbeef', path: '/workspaces/demo/p3', kind: 'unclassified', workspaceName: 'DSH-Test',
+      origin: 'auto', missing: false, tags: ['session'], sessionIds: ['session-3'], description: '占位工程', git: { initialized: false },
+    },
   ];
   const details = {
     p1: { ...projects[0], assessment, needAssessment: { verdict: 'github_required', label: '需要从 GitHub 获取资源', createdAt: '2026-12-25T08:05:00.000Z', evidence: { ignore: true } } },
     p2: { ...projects[1], assessment: null, needAssessment: null },
+    p3: { ...projects[2], assessment: null, needAssessment: null },
   };
   return {
     state: {
@@ -56,8 +68,17 @@ test('dashboard snapshot is a small plain-data view without raw evidence or file
   assert.equal(snapshot.schemaVersion, 1);
   assert.equal(snapshot.generatedAt, '2026-12-25T08:30:00.000Z');
   assert.equal(snapshot.updatedAt, '2026-12-25T08:10:00.000Z');
-  assert.deepEqual(snapshot.stats, { total: 2, active: 1, git: 1, remote: 1, downloads: 1 });
+  assert.deepEqual(snapshot.stats, { total: 2, active: 1, git: 1, remote: 1, downloads: 1, hiddenUnnamed: 1 });
   assert.equal(snapshot.projects.length, 2);
+  assert.deepEqual(snapshot.projects.map((project) => project.id), ['p1', 'p2']);
+  assert.equal(isUnnamedProject({ title: '未命名会话 · deadbeef' }), true);
+  assert.equal(isUnnamedProject({ title: '未命名会话管理优化' }), false);
+  assert.equal(snapshot.projects[0].detail, '核心内容与成果简介。');
+  assert.equal(snapshot.projects[0].outcomes.length, 2);
+  assert.equal(snapshot.projects[0].outcomes[0].label, '结果 PDF');
+  assert.equal(snapshot.projects[0].outcomes[0].relativePath, 'output/result.pdf');
+  assert.equal(snapshot.projects[0].outcomes[0].path, path.resolve('/workspaces/demo/p1', 'output', 'result.pdf'));
+  assert.deepEqual(snapshot.projects[0].outcomes[1], { label: '项目主页', url: 'https://example.com/demo' });
   assert.equal(snapshot.projects[0].git.head.shortHash, '1111111');
   assert.equal(snapshot.projects[0].assessment.git.score, 72);
   assert.deepEqual(snapshot.projects[0].assessment.git.breakdown[0], { key: 'substance', label: '工程实质', points: 20, max: 25, evidence: '源码 12 个' });

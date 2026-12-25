@@ -79,6 +79,36 @@ test('registry discovers projects once, excludes embedded package shells, and re
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 
+test('updateProject stores a 50–100 character card brief, detail and validated outcome links', async () => {
+  const f = fixture();
+  try {
+    const registry = new EngineeringRegistry({ ...f, workspaceSource: () => f.workspaces });
+    await registry.init();
+    const description = '这是一个用于验证工程卡片核心内容简介的测试工程，长度保持在五十到一百个字符之间，并包含足够清楚的工程主题描述。';
+    const result = await registry.updateProject('sample-app', {
+      description,
+      detail: '项目核心内容及成果简介。',
+      outcomes: [
+        { label: '测试报告', path: 'tests/index.test.js' },
+        { label: '发布页', url: 'https://example.com/sample-app' },
+      ],
+    });
+    assert.equal(result.ok, true);
+    assert.equal(result.project.description, description);
+    assert.equal(result.project.detail, '项目核心内容及成果简介。');
+    assert.deepEqual(result.project.outcomes, [
+      { label: '测试报告', path: 'tests/index.test.js' },
+      { label: '发布页', url: 'https://example.com/sample-app' },
+    ]);
+    await assert.rejects(() => registry.updateProject('sample-app', { outcomes: [{ label: '越界', path: '../outside.txt' }] }), /相对路径|非法片段/);
+    await assert.rejects(() => registry.updateProject('sample-app', { outcomes: [{ label: '坏链接', url: 'javascript:alert(1)' }] }), /http\(s\) URL/);
+    await assert.rejects(() => registry.updateProject('sample-app', { outcomes: [{ label: '两个来源', path: 'README.md', url: 'https://example.com' }] }), /必须且只能/);
+    await registry.updateProject('sample-app', { outcomes: [] });
+    const stored = JSON.parse(fs.readFileSync(path.join(f.registryDir, 'registry.json'), 'utf8'));
+    assert.equal(stored.projects.find(p => p.id === 'sample-app').outcomes.length, 0);
+  } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
+});
+
 test('new top-level sessions get one independent folder and derived/resumed sessions are skipped', async () => {
   const f = fixture();
   try {

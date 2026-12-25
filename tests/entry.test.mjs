@@ -41,6 +41,7 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     const emptySnapshot = await rpcHandlers['/dsh-engineering-manager']('snapshot');
     assert.equal(emptySnapshot.ok, true);
     assert.equal(emptySnapshot.value.stats.total, 0);
+    assert.equal(emptySnapshot.value.stats.hiddenUnnamed, 0);
     const projectsTool = registered.find(t => t.name === 'engineering_projects');
     const gitTool = registered.find(t => t.name === 'engineering_git');
     const resourceTool = registered.find(t => t.name === 'engineering_resource');
@@ -80,8 +81,9 @@ test('plugin entry registers three tools and auto-provisions a new top-level ses
     assert.equal(after.total, 1);
     const snapshot = await rpcHandlers['/dsh-engineering-manager']('snapshot');
     assert.equal(snapshot.ok, true);
-    assert.equal(snapshot.value.stats.total, 1);
-    assert.equal(snapshot.value.projects[0].title.startsWith('未命名会话'), true);
+    assert.equal(snapshot.value.stats.total, 0);
+    assert.equal(snapshot.value.stats.hiddenUnnamed, 1);
+    assert.equal(snapshot.value.projects.length, 0);
     assert.equal((await rpcHandlers['/dsh-engineering-manager']('missing')).ok, false);
     assert.ok(fs.existsSync(path.join(registryDir, 'registry.json')));
     assert.ok(fs.existsSync(path.join(registryDir, 'index.html')));

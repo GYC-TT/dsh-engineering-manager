@@ -60,15 +60,22 @@ window.__ModuleLoader__.load({
       badgeMissing: '目录缺失',
       noGit: '尚未建立版本历史',
       noDescription: '暂无说明',
-      enterProject: '进入工程',
+      enterProject: '工程入口',
       enteringProject: '正在打开…',
       enterProjectHint: '在文件管理器中打开工程文件夹，查看工程内容与成果',
       missingProjectNoOpen: '工程目录不存在，无法进入。',
       openProjectUnavailable: '当前 DSH 环境不支持在桌面上打开文件夹。',
-      openProjectFailed: '无法打开工程文件夹：{message}',
-      openProjectTimeout: '打开工程文件夹超时。',
+      openProjectFailed: '无法打开：{message}',
+      openProjectTimeout: '打开超时。',
       projectOpened: '已在文件管理器中打开工程文件夹：{title}',
-      viewDetails: '查看详情',
+      outcomeOpened: '已打开：{label}',
+      coreTitle: '核心内容与成果',
+      outcomesTitle: '核心成果链接',
+      outcomesEmpty: '该工程暂未登记核心成果链接，可通过「工程入口」查看完整文件夹。',
+      noDetail: '暂无核心内容说明。',
+      hiddenUnnamedNote: '已隐藏 {count} 个未命名占位工程：新会话会先建立临时目录，DSH 生成内容标题后会自动命名并显示为正式卡片。',
+      emptyOnlyUnnamed: '当前仅有未命名的占位工程，会话生成内容标题后会显示在这里。',
+      viewDetails: '工程详情',
       copyPath: '复制路径',
       copied: '已复制',
       copyFailed: '复制失败',
@@ -159,15 +166,22 @@ window.__ModuleLoader__.load({
       badgeMissing: 'Folder missing',
       noGit: 'No version history yet',
       noDescription: 'No description',
-      enterProject: 'Open project',
+      enterProject: 'Project entry',
       enteringProject: 'Opening…',
       enterProjectHint: 'Open the project folder in the file manager to view its contents and deliverables',
       missingProjectNoOpen: 'The project folder does not exist and cannot be opened.',
       openProjectUnavailable: 'This DSH host cannot open folders on the desktop.',
-      openProjectFailed: 'Could not open the project folder: {message}',
-      openProjectTimeout: 'Opening the project folder timed out.',
+      openProjectFailed: 'Could not open: {message}',
+      openProjectTimeout: 'Opening timed out.',
       projectOpened: 'Opened the project folder in the file manager: {title}',
-      viewDetails: 'View details',
+      outcomeOpened: 'Opened: {label}',
+      coreTitle: 'Core content & outcomes',
+      outcomesTitle: 'Key outcome links',
+      outcomesEmpty: 'No key outcome links are registered yet. Use Project entry to browse the full project folder.',
+      noDetail: 'No core content description yet.',
+      hiddenUnnamedNote: 'Hidden {count} unnamed placeholder project(s): a new session first gets a temporary folder, then becomes a normal card when DSH generates its content title.',
+      emptyOnlyUnnamed: 'Only unnamed placeholder projects exist right now. They will appear here after DSH generates their content titles.',
+      viewDetails: 'Project details',
       copyPath: 'Copy path',
       copied: 'Copied',
       copyFailed: 'Copy failed',
@@ -274,7 +288,7 @@ window.__ModuleLoader__.load({
       if (!ok) throw new Error('copy failed');
     }
 
-    async function openProjectFolder(ctx, project, timeoutMs = 15000) {
+    async function openDesktopPath(ctx, targetPath, timeoutMs = 15000) {
       const remote = getService(ctx, 'remote');
       const desktopFiles = remote && remote.desktopFiles;
       if (!desktopFiles || typeof desktopFiles.open !== 'function') {
@@ -286,7 +300,7 @@ window.__ModuleLoader__.load({
       let timer = null;
       if (timeoutMs > 0) timer = setTimeout(() => controller.abort(), timeoutMs);
       try {
-        const result = await desktopFiles.open({ path: project.path }, controller.signal);
+        const result = await desktopFiles.open({ path: targetPath }, controller.signal);
         if (!result || result.ok !== true) {
           const failure = result && result.error;
           const message = failure && (failure.message || failure.code)
@@ -437,7 +451,6 @@ window.__ModuleLoader__.load({
       const assessment = project.assessment;
       const tags = (project.tags || []).slice(0, 4);
       const moreTags = Math.max(0, (project.tags || []).length - tags.length);
-      const copyLabel = props.copiedPath === project.path ? t('copied') : t('copyPath');
       return h('article', { className: 'dem-card' + (project.missing ? ' dem-card--missing' : '') },
         h('div', { className: 'dem-card__top' },
           h('div', { className: 'dem-card__heading' },
@@ -463,19 +476,7 @@ window.__ModuleLoader__.load({
           assessment ? h(Badge, { tone: 'accent' }, t('assessmentPill', { score: assessment.git.score })) : null
         ),
         h('div', { className: 'dem-card__actions' },
-          h('button', {
-            type: 'button', className: 'dem-btn dem-btn--primary',
-            onClick: () => props.onEnterProject(project),
-            disabled: Boolean(project.missing) || Boolean(props.entering),
-            title: project.missing ? t('missingProjectNoOpen') : t('enterProjectHint'),
-            'aria-busy': props.entering ? 'true' : undefined,
-          }, props.entering ? t('enteringProject') : t('enterProject')),
-          h('button', { type: 'button', className: 'dem-btn', onClick: () => props.onOpen(project.id) }, t('viewDetails')),
-          h('button', {
-            type: 'button', className: 'dem-btn dem-btn--quiet',
-            onClick: () => props.onCopy(project.path),
-            'aria-label': t('copyPath') + ': ' + (project.title || project.id),
-          }, copyLabel)
+          h('button', { type: 'button', className: 'dem-btn dem-btn--primary', onClick: () => props.onOpen(project.id) }, t('viewDetails'))
         )
       );
     }
@@ -522,6 +523,9 @@ window.__ModuleLoader__.load({
       const downloads = (props.snapshot.downloads || []).filter((download) => download.projectId === project.id);
       const tags = project.tags || [];
       const copyLabel = props.copiedPath === project.path ? t('copied') : t('copyPath');
+      const entryBusy = props.openingKey === 'entry:' + project.id;
+      const detailText = project.detail || project.description || t('noDetail');
+      const outcomes = Array.isArray(project.outcomes) ? project.outcomes : [];
 
       const overview = h('section', { className: 'dem-section' },
         h('h3', { className: 'dem-section__title' }, t('overviewTitle')),
@@ -541,6 +545,37 @@ window.__ModuleLoader__.load({
             : t('noSessions')
         ),
         project.need ? h(InfoRow, { label: t('needLabel') }, project.need.label || '—') : null
+      );
+
+      const coreSection = h('section', { className: 'dem-section dem-section--wide dem-core' },
+        h('h3', { className: 'dem-section__title' }, t('coreTitle')),
+        h('p', { className: 'dem-core__text' }, detailText),
+        outcomes.length
+          ? h('div', { className: 'dem-outcomes' },
+              h('h4', { className: 'dem-subheading' }, t('outcomesTitle')),
+              h('div', { className: 'dem-outcome-list' }, outcomes.map((outcome, index) => {
+                if (outcome.url) {
+                  return h('a', {
+                    key: 'url-' + index, className: 'dem-outcome', href: outcome.url, target: '_blank', rel: 'noopener noreferrer', title: outcome.url,
+                  },
+                    h('span', { className: 'dem-outcome__label' }, outcome.label),
+                    h('span', { className: 'dem-outcome__arrow', 'aria-hidden': 'true' }, '↗')
+                  );
+                }
+                const key = 'outcome:' + project.id + ':' + index;
+                const busy = props.openingKey === key;
+                return h('button', {
+                  key: key, type: 'button', className: 'dem-outcome',
+                  onClick: () => props.onOpenOutcome(project, outcome, index),
+                  disabled: busy, title: outcome.relativePath || outcome.path || '',
+                  'aria-busy': busy ? 'true' : undefined,
+                },
+                  h('span', { className: 'dem-outcome__label' }, busy ? t('enteringProject') : outcome.label),
+                  h('span', { className: 'dem-outcome__arrow', 'aria-hidden': 'true' }, '↗')
+                );
+              }))
+            )
+          : h('p', { className: 'dem-empty-copy dem-core__empty' }, t('outcomesEmpty'))
       );
 
       const gitContent = git.initialized
@@ -649,13 +684,14 @@ window.__ModuleLoader__.load({
             h('button', {
               type: 'button', className: 'dem-btn dem-btn--primary',
               onClick: () => props.onEnterProject(project),
-              disabled: Boolean(project.missing) || Boolean(props.entering),
+              disabled: Boolean(project.missing) || entryBusy,
               title: project.missing ? t('missingProjectNoOpen') : t('enterProjectHint'),
-              'aria-busy': props.entering ? 'true' : undefined,
-            }, props.entering ? t('enteringProject') : t('enterProject'))
+              'aria-busy': entryBusy ? 'true' : undefined,
+            }, entryBusy ? t('enteringProject') : t('enterProject'))
           )
         ),
         project.missing ? h('div', { className: 'dem-banner', role: 'status' }, t('missingWarning')) : null,
+        coreSection,
         h('div', { className: 'dem-detail-grid' }, overview, gitSection),
         assessmentSection,
         downloadsSection
@@ -672,7 +708,7 @@ window.__ModuleLoader__.load({
       const [gitFilter, setGitFilter] = useState('all');
       const [selectedId, setSelectedId] = useState(null);
       const [copiedPath, setCopiedPath] = useState('');
-      const [openingId, setOpeningId] = useState(null);
+      const [openingKey, setOpeningKey] = useState(null);
       const [notice, setNotice] = useState(null);
       const copyTimer = useRef(null);
       const rootRef = useRef(null);
@@ -709,7 +745,7 @@ window.__ModuleLoader__.load({
           if (gitFilter === 'none' && git.initialized) return false;
           if (gitFilter === 'remote' && !git.remoteUrl) return false;
           if (q) {
-            const haystack = [project.id, project.title, project.path, project.kind, project.description, project.workspaceName, (project.tags || []).join(' '), git.remoteUrl].filter(Boolean).join(' ').toLowerCase();
+            const haystack = [project.id, project.title, project.path, project.kind, project.description, project.detail, (project.outcomes || []).map((outcome) => outcome.label).join(' '), project.workspaceName, (project.tags || []).join(' '), git.remoteUrl].filter(Boolean).join(' ').toLowerCase();
             if (!haystack.includes(q)) return false;
           }
           return true;
@@ -725,17 +761,13 @@ window.__ModuleLoader__.load({
         }).catch(() => {});
       }, []);
 
-      const handleEnterProject = useCallback(async (project) => {
-        if (!project || !project.path) return;
-        if (project.missing) {
-          setNotice({ type: 'error', text: t('missingProjectNoOpen') });
-          return;
-        }
-        setOpeningId(project.id);
+      const openDesktopTarget = useCallback(async (key, targetPath, successText) => {
+        if (!targetPath) return;
+        setOpeningKey(key);
         setNotice(null);
         try {
-          await openProjectFolder(ctx, project);
-          setNotice({ type: 'success', text: t('projectOpened', { title: project.title || project.id }) });
+          await openDesktopPath(ctx, targetPath);
+          setNotice({ type: 'success', text: successText });
         } catch (err) {
           const unavailable = err && err.code === 'desktop-unavailable';
           const timedOut = err && err.name === 'AbortError';
@@ -746,9 +778,23 @@ window.__ModuleLoader__.load({
               : t('openProjectFailed', { message: err && err.message ? err.message : String(err) });
           setNotice({ type: 'error', text: message });
         } finally {
-          setOpeningId(null);
+          setOpeningKey((current) => (current === key ? null : current));
         }
       }, [ctx, t]);
+
+      const handleEnterProject = useCallback(async (project) => {
+        if (!project || !project.path) return;
+        if (project.missing) {
+          setNotice({ type: 'error', text: t('missingProjectNoOpen') });
+          return;
+        }
+        await openDesktopTarget('entry:' + project.id, project.path, t('projectOpened', { title: project.title || project.id }));
+      }, [openDesktopTarget, t]);
+
+      const handleOpenOutcome = useCallback(async (project, outcome, index) => {
+        if (!project || !outcome || !outcome.path) return;
+        await openDesktopTarget('outcome:' + project.id + ':' + index, outcome.path, t('outcomeOpened', { label: outcome.label || outcome.relativePath || '' }));
+      }, [openDesktopTarget, t]);
 
       const selectedProject = snapshot && selectedId ? (snapshot.projects || []).find((project) => project.id === selectedId) : null;
 
@@ -790,19 +836,21 @@ window.__ModuleLoader__.load({
         content = h(DetailView, {
           project: selectedProject, snapshot: snapshot, t: t, lang: lang,
           onBack: () => setSelectedId(null), onCopy: handleCopy, copiedPath: copiedPath,
-          onEnterProject: handleEnterProject, entering: openingId === selectedProject.id,
+          onEnterProject: handleEnterProject, onOpenOutcome: handleOpenOutcome, openingKey: openingKey,
         });
       } else {
         const stats = snapshot.stats || {};
+        const hiddenUnnamed = Number(stats.hiddenUnnamed) || 0;
+        const hasVisibleProjects = (snapshot.projects || []).length > 0;
+        const emptyTitleKey = hasVisibleProjects ? 'noMatches' : (hiddenUnnamed > 0 ? 'emptyOnlyUnnamed' : 'emptyTitle');
+        const emptyHintKey = hasVisibleProjects ? 'noMatchesHint' : 'emptyHint';
         const list = filtered.length
           ? h('div', { className: 'dem-grid' }, filtered.map((project) => h(ProjectCard, {
-              key: project.id, project: project, t: t, copiedPath: copiedPath,
-              onOpen: setSelectedId, onCopy: handleCopy, onEnterProject: handleEnterProject,
-              entering: openingId === project.id,
+              key: project.id, project: project, t: t, onOpen: setSelectedId,
             })))
           : h('div', { className: 'dem-empty' },
-              h('h3', { className: 'dem-empty__title' }, t(snapshot.projects && snapshot.projects.length ? 'noMatches' : 'emptyTitle')),
-              h('p', { className: 'dem-empty__text' }, t(snapshot.projects && snapshot.projects.length ? 'noMatchesHint' : 'emptyHint'))
+              h('h3', { className: 'dem-empty__title' }, t(emptyTitleKey)),
+              h('p', { className: 'dem-empty__text' }, t(emptyHintKey))
             );
         const hasFilter = query.trim() !== '' || workspace !== 'all' || gitFilter !== 'all';
         content = h('div', { className: 'dem-list-view' },
@@ -836,6 +884,7 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dem-resultbar__count', role: 'status', 'aria-live': 'polite' }, t('resultCount', { shown: filtered.length, total: stats.total || 0 })),
             hasFilter ? h('button', { type: 'button', className: 'dem-linkbtn', onClick: () => { setQuery(''); setWorkspace('all'); setGitFilter('all'); } }, t('clearFilters')) : null
           ),
+          hiddenUnnamed > 0 ? h('div', { className: 'dem-unnamed-note', role: 'note' }, t('hiddenUnnamedNote', { count: hiddenUnnamed })) : null,
           list
         );
       }
@@ -946,7 +995,7 @@ window.__ModuleLoader__.load({
 .dem-badge--danger { background: color-mix(in srgb, var(--dem-danger) 13%, var(--dem-surface)); color: var(--dem-danger); }
 .dem-badge--outline { border-color: var(--dem-border); background: transparent; color: var(--dem-muted); }
 .dem-tags { margin: 9px 0 0; }
-.dem-card__desc { display: -webkit-box; margin: 8px 0 0; overflow: hidden; color: var(--dem-muted); font-size: 13px; line-height: 1.55; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.dem-card__desc { margin: 8px 0 0; color: var(--dem-muted); font-size: 13px; line-height: 1.62; overflow-wrap: anywhere; }
 .dem-path { min-width: 0; margin: 11px 0 8px; }
 .dem-path code { display: block; overflow: hidden; padding: 5px 8px; border-radius: 6px; background: var(--dem-surface-2); color: var(--dem-muted); font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; line-height: 1.5; text-overflow: ellipsis; white-space: nowrap; }
 .dem-card__meta { display: flex; align-items: center; justify-content: space-between; gap: 7px 10px; flex-wrap: wrap; margin-top: auto; color: var(--dem-muted); font-size: 12px; line-height: 1.5; }
@@ -966,6 +1015,8 @@ window.__ModuleLoader__.load({
 .dem-banner--warn { margin-bottom: 14px; }
 .dem-banner--error { border-color: color-mix(in srgb, var(--dem-danger) 35%, var(--dem-border)); background: color-mix(in srgb, var(--dem-danger) 10%, var(--dem-surface)); color: var(--dem-danger); }
 .dem-banner--success { border-color: color-mix(in srgb, var(--dem-success) 35%, var(--dem-border)); background: color-mix(in srgb, var(--dem-success) 10%, var(--dem-surface)); color: var(--dem-success); }
+.dem-unnamed-note { display: flex; align-items: flex-start; gap: 7px; margin: 0 0 12px; padding: 8px 11px; border: 1px solid var(--dem-border); border-radius: 10px; background: var(--dem-surface); color: var(--dem-muted); font-size: 12px; line-height: 1.55; }
+.dem-unnamed-note::before { content: "i"; display: inline-grid; place-items: center; flex: 0 0 16px; width: 16px; height: 16px; margin-top: 1px; border-radius: 50%; background: color-mix(in srgb, var(--dem-info) 16%, var(--dem-surface)); color: var(--dem-info); font-size: 11px; font-weight: 700; line-height: 1; }
 .dem-detail { padding-bottom: 4px; }
 .dem-back { margin: 0 0 14px; }
 .dem-detail-hero { padding: 22px 24px 20px; border: 1px solid var(--dem-border); border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--dem-accent) 9%, var(--dem-surface)) 0%, var(--dem-surface) 62%); }
@@ -978,6 +1029,16 @@ window.__ModuleLoader__.load({
 .dem-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
 .dem-section { min-width: 0; padding: 17px 20px 16px; border: 1px solid var(--dem-border); border-radius: 16px; background: var(--dem-surface); }
 .dem-section--wide { margin-top: 14px; }
+.dem-core { margin-top: 14px; }
+.dem-core__text { max-width: 940px; margin: 0; color: var(--dem-text); font-size: 13.5px; line-height: 1.8; overflow-wrap: anywhere; }
+.dem-core__empty { margin-top: 2px; }
+.dem-outcomes { margin-top: 13px; padding-top: 1px; border-top: 1px solid color-mix(in srgb, var(--dem-border) 60%, transparent); }
+.dem-outcomes .dem-subheading { margin: 11px 0 6px; }
+.dem-outcome-list { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.dem-outcome { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 7px 12px; border: 1px solid color-mix(in srgb, var(--dem-accent) 28%, var(--dem-border)); border-radius: 10px; background: color-mix(in srgb, var(--dem-accent) 7%, var(--dem-surface)); color: var(--dem-accent); font-size: 13px; font-weight: 600; line-height: 1.35; text-decoration: none; white-space: normal; text-align: left; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+.dem-outcome:hover:not(:disabled) { border-color: var(--dem-accent); background: color-mix(in srgb, var(--dem-accent) 14%, var(--dem-surface)); }
+.dem-outcome:disabled { opacity: .62; cursor: default; }
+.dem-outcome__arrow { flex: none; font-size: 14px; line-height: 1; opacity: .82; }
 .dem-section__head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px 18px; flex-wrap: wrap; margin-bottom: 4px; }
 .dem-section__title { margin: 0 0 10px; color: var(--dem-text); font-size: 15px; line-height: 1.35; font-weight: 660; letter-spacing: -.005em; }
 .dem-section__head .dem-section__title { margin-bottom: 10px; }
