@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "工程管理器",
-    "description": "为 DSH 提供工程治理。新顶层会话会在工作区存储根内自动获得独立工程目录并登记到独立清单；历史会话或已有目录可手动关联。向助理提供 engineering_projects（搜索、定位、登记）、engineering_git（按代码规模、依赖、测试、迭代周期与治理需求评分，评判是否需要 Git/GitHub，并在提交前阻止密钥和超大文件）、engineering_resource（判断是否需要从 GitHub 下载，必要时安全下载到隔离区并校验后应用）。GitHub 认证复用当前 gh 登录，不读取令牌；默认不自动初始化 Git、不自动推送、不公开仓库、不执行下载内容。数据保存在配置的 registryDir（registry.json、PROJECTS.md、可离线搜索的 index.html）。禁用插件只停止自动建档与工具，不删除已有清单、仓库或文件。"
+    "description": "为 DSH 提供工程治理与会话目录管理。每个顶层会话（含历史会话）独占一个独立文件夹，位于所属工作区 projects 下；文件夹名称跟随 DSH 根据内容生成的会话标题，初始占位为「未命名会话-短ID」，标题产生后自动同步，并更新会话有效工作目录与登记记录。engineering_projects 提供搜索、定位、登记及 sessions / reconcile_sessions；engineering_git 提供 Git/GitHub 专业评分、受保护 Git 操作、review_status（检查 DSH 代码评审使用的 GitHub Forge 就绪与列表）和 open_pull_request（创建真实 GitHub PR 接入 DSH 代码评审）；engineering_resource 先评估是否真的需要 GitHub，再通过带 assessmentId 门禁的安全下载、哈希校验与隔离应用使用资源。GitHub 认证复用当前 gh 登录，不读取令牌；默认不自动初始化 Git、不自动推送、不公开仓库、不执行下载内容。数据保存在 registryDir（registry.json、PROJECTS.md、离线 index.html）；看板顶部显示最后更新时间，并提供可调自动更新频率与立即更新。禁用插件只停止自动建档、标题同步与工具，不删除已有清单、仓库或文件。"
   }
 }

@@ -64,6 +64,11 @@ test('registry discovers projects once, excludes embedded package shells, and re
     const html = fs.readFileSync(path.join(f.registryDir, 'index.html'), 'utf8');
     assert.match(html, /DSH 工程管理台/);
     assert.ok(html.includes('历史游戏'));
+    assert.match(html, /id="last-updated"/, 'dashboard must state the last update time at the top');
+    assert.match(html, /id="auto-refresh"/, 'dashboard must expose an auto-refresh frequency control');
+    assert.match(html, /每 1 分钟/, 'dashboard must offer a one-minute refresh interval');
+    assert.match(html, /id="refresh-now"/, 'dashboard must allow refreshing immediately');
+    assert.match(html, /setInterval\(function \(\) \{ checkForFreshData\(false\); \}/, 'dashboard must schedule automatic refresh checks');
     for (const match of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
       assert.doesNotThrow(() => new Function(match[1]), 'embedded dashboard JavaScript must parse');
     }
@@ -104,11 +109,12 @@ test('new top-level sessions get one independent folder and derived/resumed sess
     assert.equal((await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd })).status, 'skipped');
 
     ({ agent, wd } = fakeAgent('session-in-project', created.path));
-    const linked = await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd });
-    assert.equal(linked.status, 'linked');
-    assert.equal(linked.projectId, created.id);
-    assert.equal(wd.current(), created.path);
-    assert.ok(created.sessionIds.includes('session-in-project'));
+    const separate = await registry.provisionSession(agent, { source: 'startup', workingDirectory: wd });
+    assert.equal(separate.status, 'created');
+    assert.notEqual(separate.projectId, created.id);
+    assert.notEqual(wd.current(), created.path);
+    assert.ok(wd.current().startsWith(path.join(f.ws, 'projects') + path.sep));
+    assert.equal(created.sessionIds.includes('session-in-project'), false);
 
     const outside = path.join(f.root, 'elsewhere');
     fs.mkdirSync(outside);
@@ -121,7 +127,7 @@ test('new top-level sessions get one independent folder and derived/resumed sess
     assert.equal(registry.resolveProjectRef(created.id).title, '重命名后的工程');
     await registry.linkCurrent('sample-app', 'session-new-1');
     assert.equal(registry.resolveProjectRef('sample-app').primarySessionId, 'session-new-1');
-    assert.equal(registry.resolveProjectRef(created.id).primarySessionId, 'session-in-project');
+    assert.equal(registry.resolveProjectRef(created.id).primarySessionId, null);
   } finally { fs.rmSync(f.root, { recursive: true, force: true }); }
 });
 

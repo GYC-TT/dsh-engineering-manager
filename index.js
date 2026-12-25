@@ -4,10 +4,11 @@ import { createGitService } from './lib/git.js';
 import { GhClient } from './lib/gh.js';
 import { GitHubResourceManager } from './lib/resources.js';
 import { createEngineeringTools } from './lib/tools.js';
+import { SessionFolderManager } from './lib/session-manager.js';
 import { errorMessage } from './lib/util.js';
 
 export const name = 'dsh-engineering-manager';
-export const inject = ['tools', 'agents', 'workingDirectory', 'workspaceRegistry'];
+export const inject = ['tools', 'agents', 'workingDirectory', 'workspaceRegistry', 'sessionPersistence'];
 
 export function apply(ctx, config = {}) {
   const root = path.resolve(config.root || 'G:\\Agent Workspace-G-2026\\Deepseek Harness');
@@ -25,9 +26,21 @@ export function apply(ctx, config = {}) {
     registry, gh,
     options: { maxDownloadBytes: config.maxDownloadBytes, maxArchiveBytes: config.maxArchiveBytes, maxExtractedBytes: config.maxExtractedBytes, maxArchiveFiles: config.maxArchiveFiles },
   });
+  const sessions = new SessionFolderManager({
+    registry, agents: ctx.agents, workingDirectory: ctx.workingDirectory,
+    getSessionTitle: () => (typeof ctx.get === 'function' ? ctx.get('sessionTitle') : ctx.sessionTitle),
+    sessionPersistence: typeof ctx.get === 'function' ? ctx.get('sessionPersistence') : ctx.sessionPersistence,
+    workspaceRegistry: ctx.workspaceRegistry, logger,
+    protectedProjectIds: config.protectedProjectIds,
+  });
 
   const ready = registry.init();
   ready.catch((error) => { logger.error?.(`engineering-manager: 初始化失败：${errorMessage(error)}`); });
+  ready.then(async () => {
+    if (registry.state.sessionFolderLayout !== 'v2') return;
+    try { await sessions.reconcile({ reason: 'startup' }); }
+    catch (error) { logger.warn?.(`engineering-manager: 启动时会话目录校准失败：${errorMessage(error)}`); }
+  }).catch(() => {});
 
   registry.setAfterPersist(async ({ reason }) => {
     if (config.autoCommitRegistry === false) return;
@@ -36,7 +49,7 @@ export function apply(ctx, config = {}) {
     await git.addAndCommitPaths(registryDir, ['registry.json', 'PROJECTS.md', 'index.html', 'README.md', '.gitignore'], `registry: ${reason}`);
   });
 
-  const tools = createEngineeringTools({ registry, git, resources, gh });
+  const tools = createEngineeringTools({ registry, git, resources, gh, sessions, getForge: () => (typeof ctx.get === 'function' ? ctx.get('forge') : ctx.forge) });
   ctx.effect(() => {
     const disposers = tools.map(tool => ctx.tools.register(tool));
     return () => { for (const dispose of disposers) { try { dispose?.(); } catch {} } };
@@ -52,6 +65,44 @@ export function apply(ctx, config = {}) {
     }
   });
 
+  // Mirror DSH-generated session titles to project folders. The DSH session
+  // title in the UI is the source of truth; we never invent a content title.
+  const pendingTitleSessions = new Set();
+  let titleTimer = null;
+  const titleTimerMaybeUnref = (t) => { if (t && typeof t.unref === 'function') t.unref(); return t; };
+  const flushPendingTitles = () => {
+    if (registry.state.sessionFolderLayout !== 'v2') return;
+    const readyIds = [];
+    for (const id of [...pendingTitleSessions]) {
+      const live = ctx.agents.get?.(id);
+      if (!live || live.status === 'idle') { pendingTitleSessions.delete(id); readyIds.push(id); }
+    }
+    if (readyIds.length) {
+      sessions.reconcile({ only: readyIds, reason: 'title' }).catch((error) => {
+        logger.warn?.(`engineering-manager: 标题驱动重命名失败：${errorMessage(error)}`);
+      });
+    }
+    if (pendingTitleSessions.size) scheduleTitleFlush();
+  };
+  function scheduleTitleFlush() {
+    if (titleTimer || registry.state.sessionFolderLayout !== 'v2') return;
+    titleTimer = titleTimerMaybeUnref(setTimeout(() => { titleTimer = null; flushPendingTitles(); }, 1500));
+  }
+  ctx.on('session/event', (session, event) => {
+    if (registry.state.sessionFolderLayout !== 'v2') return;
+    if (event?.type === 'session/title' && session?.id) {
+      pendingTitleSessions.add(String(session.id));
+      scheduleTitleFlush();
+    }
+  });
+  ctx.on('agent/status', ({ agent, status }) => {
+    if (status === 'idle' && pendingTitleSessions.has(String(agent.id))) scheduleTitleFlush();
+  });
+  ctx.effect(() => () => {
+    pendingTitleSessions.clear();
+    if (titleTimer) { clearTimeout(titleTimer); titleTimer = null; }
+  }, 'engineering-manager: title folder timers');
+
   logger.info?.(`engineering-manager: 已加载；登记库 ${registryDir}`);
-  return { registry, git, gh, resources };
+  return { registry, git, gh, resources, sessions };
 }

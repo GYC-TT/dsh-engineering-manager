@@ -1,10 +1,35 @@
 # 日常操作速查
 
+现行自动化边界：自动建目录/登记、会话空闲后同步标题、登记库本地自动提交；Git 评判、初始化、提交、推送和创建 PR 都是显式动作，不自动执行。详细策略见 `README.md` 的“自动化边界（现行策略）”。
+
 ## 开始工作前
 
 1. 查看当前会话关联工程：`engineering_projects { "action": "current" }`。
 2. 不确定工程 ID 时搜索：`engineering_projects { "action": "search", "query": "关键词" }`。
 3. 打开离线登记看板：`G:\Agent Workspace-G-2026\Deepseek Harness\engineering-registry\index.html`。
+
+## 管理看板自动更新
+
+- `index.html` 是内嵌快照的单文件离线看板；登记库写入后会重新生成它。看板顶部常驻显示 **最后更新**（登记库生成时间），并把更新频率调节与「立即更新」放在页面顶部。
+- 顶部「自动更新」可选：关闭、每 10 秒、每 30 秒、每 1 分钟（默认）、每 5 分钟；选择保存在本浏览器 `localStorage`。页面在后台时暂停检查，回到前台自动恢复。
+- `file://` 双击打开：浏览器不能安全地原位读取同目录文件，因此按所选频率重新载入本页面以取得最新快照；载入前保存搜索词、筛选和滚动位置，载入后恢复（`sessionStorage`）。正在查看的工程详情由 URL hash 保持。
+- 通过 HTTP 同源预览时：先 `fetch` 当前页并比较内嵌快照，只有内容变化才重载；否则只更新状态为「已是最新」。点「立即更新」可手动检查/重载。自动更新只读取本文件，不请求第三方网络。
+
+## 会话独立文件夹与内容命名
+
+- 每个顶层会话只对应一个文件夹：`workspaces\<原DSH工作区>\projects\<DSH 会话标题>`。当前会话有效工作目录就是它；会话的文件/资料/输出都必须在该目录中，不放到工作区根。
+- 查看：`engineering_projects { "action": "sessions" }`。它返回每个会话的 DSH 标题、原始工作区、有效工作目录与项目文件夹，以及 `folderMatchesTitle`。
+- 手动校准（通常不需要，启动和标题事件会自动校准）：`engineering_projects { "action": "reconcile_sessions" }`。它幂等地创建缺失目录、按 DSH 当前标题重命名、更新登记记录并切换有效工作目录；不会发明标题。
+- 新建会话初始是 `未命名会话-<短ID>`。DSH 根据首轮内容生成会话标题后，标题事件触发；本轮结束/空闲时文件夹和登记名称自动改成内容标题，同时更新工作目录。空白会话没有任何内容，DSH 不显示它们，因此保留稳定占位名。
+- 文件名只做 Windows 安全清洗（非法字符、尾随点/空格、保留名、80 字符上限）；标题重复时追加会话短 ID。标题是唯一命名依据，不手工设定前缀/序号。
+- 历史共享目录迁移是一次性的：本部署用 `reconcile_sessions` 的 `assignments`/`pathOverrides` 映射已有工程，并已把各会话实际资料移入对应会话文件夹。常规使用不要自行传入这些迁移参数。
+
+## GitHub 代码评审
+
+- 检查 DSH「代码评审」所依赖的 Forge/GitHub 是否连通：`engineering_git { "action": "review_status" }`。重点看 `readiness.state` 是否为 `ready`、viewer 是否为当前 gh 账号、三个列表是否返回 `items`/错误。
+- 要产生可评审的 GitHub 变更：先创建并切到功能分支，提交改动（工作区必须干净），再 `engineering_git { "action": "open_pull_request", "title": "标题", "body": "说明", "base": "main" }`。它会推送当前分支（含新建远程分支的 GitHub API 回退）并创建真实 GitHub PR。
+- 成功后 DSH 左侧「代码评审」会读取该 GitHub PR；之后可在 DSH 页内或 GitHub 上查看/评论/评审。
+- 如果 `readiness.state` 为 `unauthenticated`，按返回的 `signIn.command` 在本机 `gh auth login --hostname github.com`；如果为 `tool-missing`，检查 `gh` 是否在 PATH 或插件配置；若 `ready` 但三列表为空，不是认证断开，而是没有符合条件的 open PR。
 
 ## Git 管理
 
@@ -73,7 +98,7 @@
 
 - 现有工程目录（必须在 `workspaces` 根下）：`engineering_projects { "action": "register", "path": "G:\\...\\workspaces\\...", "title": "...", "kind": "software" }`。
 - 当前（历史）会话关联：`engineering_projects { "action": "link_current", "project": "工程ID" }`。
-- 修改显示信息：`engineering_projects { "action": "update", "project": "工程ID", "title": "新标题", "tags": ["..."] }`。不会重命名磁盘目录，不破坏会话路径。
+- 修改显示信息：`engineering_projects { "action": "update", "project": "工程ID", "description": "...", "tags": ["..."] }`。它不会重命名磁盘目录；会话目录名由 DSH 标题与 `reconcile_sessions` 管理，`update` 设置的 title 会在下一次标题同步时被 DSH 标题覆盖。
 - 全量刷新/发现：`engineering_projects { "action": "sync" }`。
 - 把登记库自身的新增自动提交同步到 GitHub：`engineering_projects { "action": "push_registry" }`。登记库不会在每次写入后自动推送；本地改动累积后调用本动作即可。它先尝试普通 `git push`，失败时自动走同一 GitHub API 传输回退（可推送多个未推送提交且保持 SHA 一致）。
 
