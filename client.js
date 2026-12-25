@@ -60,6 +60,14 @@ window.__ModuleLoader__.load({
       badgeMissing: '目录缺失',
       noGit: '尚未建立版本历史',
       noDescription: '暂无说明',
+      enterProject: '进入工程',
+      enteringProject: '正在打开…',
+      enterProjectHint: '在文件管理器中打开工程文件夹，查看工程内容与成果',
+      missingProjectNoOpen: '工程目录不存在，无法进入。',
+      openProjectUnavailable: '当前 DSH 环境不支持在桌面上打开文件夹。',
+      openProjectFailed: '无法打开工程文件夹：{message}',
+      openProjectTimeout: '打开工程文件夹超时。',
+      projectOpened: '已在文件管理器中打开工程文件夹：{title}',
       viewDetails: '查看详情',
       copyPath: '复制路径',
       copied: '已复制',
@@ -151,6 +159,14 @@ window.__ModuleLoader__.load({
       badgeMissing: 'Folder missing',
       noGit: 'No version history yet',
       noDescription: 'No description',
+      enterProject: 'Open project',
+      enteringProject: 'Opening…',
+      enterProjectHint: 'Open the project folder in the file manager to view its contents and deliverables',
+      missingProjectNoOpen: 'The project folder does not exist and cannot be opened.',
+      openProjectUnavailable: 'This DSH host cannot open folders on the desktop.',
+      openProjectFailed: 'Could not open the project folder: {message}',
+      openProjectTimeout: 'Opening the project folder timed out.',
+      projectOpened: 'Opened the project folder in the file manager: {title}',
       viewDetails: 'View details',
       copyPath: 'Copy path',
       copied: 'Copied',
@@ -256,6 +272,34 @@ window.__ModuleLoader__.load({
       let ok = false;
       try { ok = document.execCommand('copy'); } finally { area.remove(); }
       if (!ok) throw new Error('copy failed');
+    }
+
+    async function openProjectFolder(ctx, project, timeoutMs = 15000) {
+      const remote = getService(ctx, 'remote');
+      const desktopFiles = remote && remote.desktopFiles;
+      if (!desktopFiles || typeof desktopFiles.open !== 'function') {
+        const unavailable = new Error('desktopFiles.open is unavailable');
+        unavailable.code = 'desktop-unavailable';
+        throw unavailable;
+      }
+      const controller = new AbortController();
+      let timer = null;
+      if (timeoutMs > 0) timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const result = await desktopFiles.open({ path: project.path }, controller.signal);
+        if (!result || result.ok !== true) {
+          const failure = result && result.error;
+          const message = failure && (failure.message || failure.code)
+            ? (failure.message || failure.code)
+            : 'desktopFiles.open failed';
+          const error = new Error(message);
+          error.code = 'desktop-open-failed';
+          throw error;
+        }
+        return result.value;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     function useLocaleRevision(locale) {
@@ -419,7 +463,14 @@ window.__ModuleLoader__.load({
           assessment ? h(Badge, { tone: 'accent' }, t('assessmentPill', { score: assessment.git.score })) : null
         ),
         h('div', { className: 'dem-card__actions' },
-          h('button', { type: 'button', className: 'dem-btn dem-btn--primary', onClick: () => props.onOpen(project.id) }, t('viewDetails')),
+          h('button', {
+            type: 'button', className: 'dem-btn dem-btn--primary',
+            onClick: () => props.onEnterProject(project),
+            disabled: Boolean(project.missing) || Boolean(props.entering),
+            title: project.missing ? t('missingProjectNoOpen') : t('enterProjectHint'),
+            'aria-busy': props.entering ? 'true' : undefined,
+          }, props.entering ? t('enteringProject') : t('enterProject')),
+          h('button', { type: 'button', className: 'dem-btn', onClick: () => props.onOpen(project.id) }, t('viewDetails')),
           h('button', {
             type: 'button', className: 'dem-btn dem-btn--quiet',
             onClick: () => props.onCopy(project.path),
@@ -593,6 +644,15 @@ window.__ModuleLoader__.load({
             project.workspaceName ? h(Badge, { tone: 'accent' }, project.workspaceName) : null,
             project.kind ? h(Badge, { tone: 'neutral' }, project.kind) : null,
             tags.map((tag) => h(Badge, { key: tag, tone: 'outline' }, tag))
+          ),
+          h('div', { className: 'dem-detail-actions' },
+            h('button', {
+              type: 'button', className: 'dem-btn dem-btn--primary',
+              onClick: () => props.onEnterProject(project),
+              disabled: Boolean(project.missing) || Boolean(props.entering),
+              title: project.missing ? t('missingProjectNoOpen') : t('enterProjectHint'),
+              'aria-busy': props.entering ? 'true' : undefined,
+            }, props.entering ? t('enteringProject') : t('enterProject'))
           )
         ),
         project.missing ? h('div', { className: 'dem-banner', role: 'status' }, t('missingWarning')) : null,
@@ -612,6 +672,8 @@ window.__ModuleLoader__.load({
       const [gitFilter, setGitFilter] = useState('all');
       const [selectedId, setSelectedId] = useState(null);
       const [copiedPath, setCopiedPath] = useState('');
+      const [openingId, setOpeningId] = useState(null);
+      const [notice, setNotice] = useState(null);
       const copyTimer = useRef(null);
       const rootRef = useRef(null);
 
@@ -663,6 +725,31 @@ window.__ModuleLoader__.load({
         }).catch(() => {});
       }, []);
 
+      const handleEnterProject = useCallback(async (project) => {
+        if (!project || !project.path) return;
+        if (project.missing) {
+          setNotice({ type: 'error', text: t('missingProjectNoOpen') });
+          return;
+        }
+        setOpeningId(project.id);
+        setNotice(null);
+        try {
+          await openProjectFolder(ctx, project);
+          setNotice({ type: 'success', text: t('projectOpened', { title: project.title || project.id }) });
+        } catch (err) {
+          const unavailable = err && err.code === 'desktop-unavailable';
+          const timedOut = err && err.name === 'AbortError';
+          const message = unavailable
+            ? t('openProjectUnavailable')
+            : timedOut
+              ? t('openProjectTimeout')
+              : t('openProjectFailed', { message: err && err.message ? err.message : String(err) });
+          setNotice({ type: 'error', text: message });
+        } finally {
+          setOpeningId(null);
+        }
+      }, [ctx, t]);
+
       const selectedProject = snapshot && selectedId ? (snapshot.projects || []).find((project) => project.id === selectedId) : null;
 
       const header = h('header', { className: 'dem-header' },
@@ -703,13 +790,15 @@ window.__ModuleLoader__.load({
         content = h(DetailView, {
           project: selectedProject, snapshot: snapshot, t: t, lang: lang,
           onBack: () => setSelectedId(null), onCopy: handleCopy, copiedPath: copiedPath,
+          onEnterProject: handleEnterProject, entering: openingId === selectedProject.id,
         });
       } else {
         const stats = snapshot.stats || {};
         const list = filtered.length
           ? h('div', { className: 'dem-grid' }, filtered.map((project) => h(ProjectCard, {
               key: project.id, project: project, t: t, copiedPath: copiedPath,
-              onOpen: setSelectedId, onCopy: handleCopy,
+              onOpen: setSelectedId, onCopy: handleCopy, onEnterProject: handleEnterProject,
+              entering: openingId === project.id,
             })))
           : h('div', { className: 'dem-empty' },
               h('h3', { className: 'dem-empty__title' }, t(snapshot.projects && snapshot.projects.length ? 'noMatches' : 'emptyTitle')),
@@ -762,6 +851,11 @@ window.__ModuleLoader__.load({
         h('style', { key: 'dem-styles' }, CSS),
         h('div', { className: 'dem-shell' },
           header,
+          notice ? h('div', {
+            className: 'dem-banner ' + (notice.type === 'error' ? 'dem-banner--error' : 'dem-banner--success'),
+            role: notice.type === 'error' ? 'alert' : 'status',
+            'aria-live': notice.type === 'error' ? 'assertive' : 'polite',
+          }, notice.text) : null,
           error && snapshot ? h('div', { className: 'dem-banner dem-banner--warn', role: 'status' }, t('staleWarning') + ' ' + error) : null,
           content,
           footer
@@ -870,6 +964,8 @@ window.__ModuleLoader__.load({
 .dem-spinner { width: 24px; height: 24px; border: 2px solid var(--dem-border-strong); border-top-color: var(--dem-accent); border-radius: 50%; animation: dem-spin .9s linear infinite; }
 .dem-banner { margin: 0 0 14px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--dem-warn) 35%, var(--dem-border)); border-radius: 10px; background: color-mix(in srgb, var(--dem-warn) 10%, var(--dem-surface)); color: var(--dem-warn); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .dem-banner--warn { margin-bottom: 14px; }
+.dem-banner--error { border-color: color-mix(in srgb, var(--dem-danger) 35%, var(--dem-border)); background: color-mix(in srgb, var(--dem-danger) 10%, var(--dem-surface)); color: var(--dem-danger); }
+.dem-banner--success { border-color: color-mix(in srgb, var(--dem-success) 35%, var(--dem-border)); background: color-mix(in srgb, var(--dem-success) 10%, var(--dem-surface)); color: var(--dem-success); }
 .dem-detail { padding-bottom: 4px; }
 .dem-back { margin: 0 0 14px; }
 .dem-detail-hero { padding: 22px 24px 20px; border: 1px solid var(--dem-border); border-radius: 18px; background: linear-gradient(135deg, color-mix(in srgb, var(--dem-accent) 9%, var(--dem-surface)) 0%, var(--dem-surface) 62%); }
@@ -878,6 +974,7 @@ window.__ModuleLoader__.load({
 .dem-detail-meta .dem-card__id { margin: 0; font-size: 12px; }
 .dem-detail-desc { max-width: 820px; margin: 12px 0 0; color: var(--dem-muted); font-size: 14px; }
 .dem-detail-hero .dem-tags { margin-top: 13px; }
+.dem-detail-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 15px; }
 .dem-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 14px; align-items: start; }
 .dem-section { min-width: 0; padding: 17px 20px 16px; border: 1px solid var(--dem-border); border-radius: 16px; background: var(--dem-surface); }
 .dem-section--wide { margin-top: 14px; }
@@ -952,7 +1049,7 @@ window.__ModuleLoader__.load({
 `;
 
     return {
-      inject: ['slots', 'locale', 'connection'],
+      inject: ['slots', 'locale', 'connection', 'remote', 'remote.desktopFiles'],
       apply(ctx) {
         const locale = getService(ctx, 'locale');
         if (locale && typeof locale.register === 'function' && typeof ctx.effect === 'function') {

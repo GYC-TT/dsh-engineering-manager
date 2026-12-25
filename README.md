@@ -15,7 +15,7 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 ## 功能
 
 - **每个会话一个工程文件夹**：为新顶层会话建立独立目录，并跟随 DSH 生成的内容标题更新文件夹名、会话工作目录和登记记录。
-- **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录；数据通过当前 DSH 会话的已认证连接读取，页面跟随 DSH 主题并支持中英文。
+- **左侧栏管理台**：点击左侧栏的「工程管理器」打开内置页面，可以搜索、筛选和查看工程详情、Git 状态、评分拆分、下一步建议与隔离下载记录。**每张工程卡片上的「进入工程」直接打开该工程的文件夹**（Windows 资源管理器 / 系统文件管理器），可立即查看工程内容与成果；工程详情页也提供同一入口。数据通过当前 DSH 会话的已认证连接读取，页面跟随 DSH 主题并支持中英文。
 - **本地工程登记库**：`registry.json` 是机器可读真源；自动生成 `PROJECTS.md`、`README.md` 和可搜索的单文件离线看板 `index.html`。
 - **Git/GitHub 专业评判**：按六个维度给出 0–100 分的可解释建议，区分「是否需要 Git」与「是否建议 GitHub 托管」。
 - **受保护的 Git 操作**：初始化、忽略规则、提交前疑似密钥和大文件扫描、推送、创建 GitHub 仓库和 Pull Request。
@@ -26,13 +26,13 @@ DeepSeek Harness 的 Host + Client 插件：把会话工程目录、本地工程
 
 要求 DSH `0.3.0-rc.5` 或同一 `0.3.x` 版本线。当前在 Windows、DSH Desktop `0.3.0-rc.5`、Node `24.22.3` 上验证；没有第三方运行时依赖。
 
-在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.1.0 的预构建包：
+在 DSH 的 **插件 → 插件市场** 中可以安装上架后的条目；启用后左侧栏会出现「工程管理器」。也可以直接使用 v1.2.0 的预构建包：
 
 ```sh
-dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.1.0/dsh-engineering-manager-gyc-1.1.0.tgz
+dsh plugin --profile <profile> add https://github.com/GYC-TT/dsh-engineering-manager/releases/download/v1.2.0/dsh-engineering-manager-gyc-1.2.0.tgz
 ```
 
-离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.1.0.tgz`。
+离线时先把同一 Release 中的 `.tgz` 下载到本地，再执行 `dsh plugin --profile <profile> add ./dsh-engineering-manager-gyc-1.2.0.tgz`。
 
 Git 操作需要本机有 `git`；GitHub 相关操作和 `gh` 认证回退需要已登录的 GitHub CLI（`gh`）。桌面端由应用自己的 profile 管理，请在应用内安装，不要用 `--profile web` 命令安装到错误 profile。
 

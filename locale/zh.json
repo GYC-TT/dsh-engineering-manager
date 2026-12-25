@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "DSH 工程管理器",
-    "description": "管理每个顶层会话的独立工程文件夹与本地工程登记库。点击左侧栏的「工程管理器」可浏览工程、Git 状态、最近评判和隔离下载；对话中通过 engineering_projects、engineering_git、engineering_resource 登记工程、评估并执行受保护的 Git/GitHub 操作、按评估与完整性校验下载 GitHub 资源。GitHub 认证复用已登录的 gh CLI，不读取令牌；不会自动推送、公开仓库或执行下载内容。"
+    "description": "管理每个顶层会话的独立工程文件夹与本地工程登记库。点击左侧栏的「工程管理器」可浏览工程、Git 状态、最近评判和隔离下载；每张工程卡片上的「进入工程」会在文件管理器中打开工程文件夹，查看工程内容与成果。对话中通过 engineering_projects、engineering_git、engineering_resource 登记工程、评估并执行受保护的 Git/GitHub 操作、按评估与完整性校验下载 GitHub 资源。GitHub 认证复用已登录的 gh CLI，不读取令牌；不会自动推送、公开仓库或执行下载内容。"
   }
 }
